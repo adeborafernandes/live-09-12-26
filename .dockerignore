@@ -1,0 +1,9 @@
+# O que NÃO vai para dentro da imagem (como um .gitignore do docker build).
+.git
+__pycache__/
+*.pyc
+.venv/
+venv/
+model/
+.DS_Store
+Dockerfile*

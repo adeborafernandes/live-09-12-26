@@ -1,0 +1,9 @@
+# Versão "ingênua", só para comparar na live. NÃO use como modelo.
+# Problemas: imagem base completa (bem maior), COPY . . antes do pip install
+# (qualquer mudança no código reinstala TODOS os pacotes) e pacotes sem versão fixa.
+FROM python:3.12
+WORKDIR /app
+COPY . .
+RUN pip install fastapi uvicorn pandas scikit-learn joblib
+RUN python treinar.py
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
