@@ -267,9 +267,43 @@ docker run -d -p 8000:8000 --name churn churn-api:1.0
 - `-p 8000:8000` → liga a porta 8000 da sua máquina à porta 8000 do container
 - `--name churn` → dá um nome ao container (senão o Docker sorteia um)
 
-Abra no navegador: **http://localhost:8000/docs**. Essa página é gerada pela própria API e permite testar as rotas sem escrever código.
-- `GET /health` → **Try it out** → **Execute**. Resposta: `{"status":"ok","versao_api":"1.0","scikit_learn":"1.6.1"}`.
-- `POST /predict` → **Try it out**, teste estes dois clientes:
+Abra no navegador: **http://localhost:8000/docs**
+
+**O caminho até a página.** Quando você abre `localhost:8000` no navegador, o pedido sai da sua máquina, entra no container pela porta ligada com o `-p 8000:8000`, chega no `uvicorn` (o servidor que o `CMD` do Dockerfile colocou no ar) e é respondido pelo `app.py`, usando o modelo que foi treinado no build. Tudo que responde está **dentro do container**.
+
+**O que é essa página.** É a documentação da API, gerada automaticamente pelo FastAPI (o formato se chama Swagger). Ela serve para ver e testar a API pelo navegador, sem escrever código. Nela aparecem:
+- **No topo:** o nome da API, `Churn API`, e a versão, `1.0`.
+- **Duas rotas**, que são os "endereços" que a API atende:
+  - `GET /health` → **GET** é pedir uma informação. Esta rota responde se a API está funcionando.
+  - `POST /predict` → **POST** é enviar dados. Esta rota recebe um cliente e devolve a previsão.
+- **No fim, Schemas:** o formato dos dados que a API aceita. O `Cliente` tem 4 campos.
+
+**Testar o `/health`:**
+1. Clique em `GET /health` para abrir.
+2. Clique em **Try it out** e depois em **Execute**.
+3. Em **Server response**: o **Code** `200` quer dizer "deu certo", e o **Response body** é a resposta:
+   ```json
+   {"status": "ok", "versao_api": "1.0", "scikit_learn": "1.6.1"}
+   ```
+   O `scikit_learn: 1.6.1` é a versão instalada **dentro do container**, a que o `requirements.txt` pediu. É o gerenciamento de pacotes aparecendo na prática.
+
+**Testar o `/predict`:**
+1. Clique em `POST /predict`, depois em **Try it out**.
+2. No **Request body** aparece um exemplo de cliente em JSON. Apague e cole um dos clientes abaixo.
+3. Clique em **Execute** e veja o **Response body**.
+
+Os 4 campos do cliente:
+
+| Campo | O que é |
+|---|---|
+| `tenure` | há quantos meses é cliente |
+| `MonthlyCharges` | valor da fatura mensal |
+| `Contract` | tipo de contrato: `Month-to-month` (mensal), `One year` ou `Two year` |
+| `InternetService` | tipo de internet: `DSL`, `Fiber optic` (fibra) ou `No` |
+
+A resposta tem 2 campos: `probabilidade_churn`, a chance de o cliente cancelar (de 0 a 1), e `vai_cancelar`, que é `true` quando essa chance passa de 0,5.
+
+Clientes para testar:
 
 | Cliente | JSON | Resultado |
 |---|---|---|
