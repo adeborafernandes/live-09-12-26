@@ -333,8 +333,11 @@ Clientes para testar:
 
 1. **`/app`**, a pasta do `WORKDIR`, no começo da lista. Dentro dela estão os arquivos que o `COPY` trouxe do projeto (`app.py`, `treinar.py`, `requirements.txt`, `data/`) e a pasta `model/`, com o `modelo.joblib` treinado no build.
 2. **Onde os pacotes moram:** abrir `usr` → `local` → `lib` → `python3.12` → `site-packages`. Cada pasta ali é um pacote instalado pelo `pip install`: `pandas`, `sklearn`, `fastapi`, `numpy`, `scipy`... São os 21 da Parte C.
+   - Dentro de `lib` aparecem só alguns arquivos `libpython...` e as pastas `pkgconfig` e `python3.12`. É preciso abrir a `python3.12`.
+   - A `python3.12` tem centenas de arquivos: é a biblioteca padrão do Python, que já vem na imagem base. Estão em ordem alfabética, e a `site-packages` fica **perto do fim** da lista: é preciso rolar bastante.
+   - Caminho mais rápido: na aba **Exec**, rodar `ls /usr/local/lib/python3.12/site-packages`.
 
-> A etiqueta **MODIFIED** que aparece em algumas pastas indica que algo mudou ali depois que o container subiu (por exemplo, arquivos de cache que o Python cria ao rodar). Não é preciso se preocupar com ela.
+> A etiqueta **MODIFIED** marca as pastas que mudaram depois que o container subiu, em relação à imagem. Aqui, o que mudou são arquivos de cache (`__pycache__`) que o Python cria ao rodar a API. Não é preciso se preocupar com ela. Para ver a lista exata pelo terminal: `docker diff churn`.
 
 **Na aba Exec**, o mesmo pelo terminal:
 ```bash
