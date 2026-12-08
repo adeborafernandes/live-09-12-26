@@ -443,11 +443,17 @@ docker build -t churn-api:1.1 .
 
 #### C4. Por que a ordem das camadas importa
 
-No `app.py`, troque `VERSAO_API = "1.0"` por `VERSAO_API = "1.1"` e construa de novo:
+No `app.py`, na linha 10, troque `VERSAO_API = "1.0"` por `VERSAO_API = "1.1"` e **salve o arquivo**. Confira antes de construir:
+```bash
+grep VERSAO_API app.py        # tem que mostrar "1.1" (no Windows: Select-String VERSAO_API app.py)
+```
+E construa de novo:
 ```bash
 docker build -t churn-api:1.1 .
 ```
-**O que acontece:** tudo aparece como `CACHED`, menos o `COPY app.py`. O build leva menos de 1 segundo.
+**O que acontece:** tudo aparece como `CACHED`, menos o `[8/8] COPY app.py`. O build leva menos de 1 segundo.
+
+> O `COPY app.py` também veio `CACHED`? O Docker não viu mudança no `app.py`: confira se o arquivo foi salvo, com o `grep` acima.
 
 **Por quê:** mudamos só o código, e o código é a última camada. Se o `COPY` do código viesse antes do `pip install`, qualquer mudança no código reinstalaria todos os pacotes.
 
