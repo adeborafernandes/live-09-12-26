@@ -350,16 +350,48 @@ O primeiro lista os arquivos de `/app`; o segundo mostra o `modelo.joblib`.
 
 ### Parte C: os pacotes dentro da imagem
 
-O `requirements.txt` pede 5 pacotes. Mas o que de fato foi instalado?
+Até aqui, a imagem funciona e a API responde. Agora vem a pergunta central da aula: **o que exatamente foi instalado dentro dessa imagem?** Na B5, a pasta `site-packages` estava cheia de pacotes. Mas o nosso pedido foi bem menor.
 
 #### C1. Pedi 5, instalou quantos?
 
+**1. Relembrar o pedido.** O `requirements.txt` é a lista do que **nós pedimos**:
+```bash
+cat requirements.txt
+```
+As linhas que começam com `#` são comentários. Depois delas, **5 pacotes**, cada um com versão fixa (`==`):
+```
+fastapi==0.115.6
+uvicorn==0.34.0
+pandas==2.2.3
+scikit-learn==1.6.1
+joblib==1.4.2
+```
+
+**2. Ver o que foi instalado.** Perguntar dentro do container:
 ```bash
 docker exec churn pip freeze
 ```
-**O que acontece:** o `docker exec` roda um comando dentro de um container que já está rodando. O `pip freeze` lista tudo que está instalado: são **21 pacotes**.
+- `docker exec` → roda um comando **dentro de um container que já está rodando**
+- `churn` → em qual container (o nome que demos com `--name`)
+- `pip freeze` → lista todos os pacotes instalados, com a versão
 
-**Por quê:** cada pacote que pedimos tem as suas próprias dependências. O `pandas` precisa do `numpy`, o `scikit-learn` precisa do `scipy`, e assim por diante. São as **dependências transitivas**. As 5 que pedimos têm versão fixa; as outras 16, **não**: o pip instala a versão mais nova que existe no dia do build. Num build daqui a três meses, podem vir outras.
+**Resultado:** **21 pacotes**. Pedimos 5, vieram 21.
+
+**3. De onde vieram os outros 16.** Cada pacote que pedimos precisa de outros para funcionar, e o pip instala esses também, sem perguntar. São as **dependências transitivas**, as dependências das dependências:
+
+| Pedimos | Ele trouxe junto |
+|---|---|
+| `fastapi` | `pydantic`, `starlette`, `typing-extensions` |
+| ↳ `pydantic` | `annotated-types`, `pydantic-core`, `typing-inspection` |
+| ↳ `starlette` | `anyio`, que trouxe o `idna` |
+| `uvicorn` | `click`, `h11` |
+| `pandas` | `numpy`, `python-dateutil`, `pytz`, `tzdata` |
+| `scikit-learn` | `numpy`, `scipy`, `threadpoolctl` (e o `joblib`, que já tínhamos pedido) |
+| `joblib` | nenhum |
+
+> Para ver isso de qualquer pacote: `docker exec churn pip show pandas` (a linha `Requires` lista do que ele depende).
+
+**4. Por que isso importa.** As 5 diretas estão travadas no `requirements.txt`. As 16 transitivas **não estão escritas em lugar nenhum**: o pip instalou a versão mais nova que existia no dia do build. Se construirmos a mesma imagem daqui a três meses, o `requirements.txt` vai ser o mesmo, mas essas 16 podem vir em outras versões. E uma delas já está dando sinal, como vamos ver na C2.
 
 #### C2. Um sinal do problema
 
