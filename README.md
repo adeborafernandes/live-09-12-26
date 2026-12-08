@@ -110,12 +110,25 @@ docker run -it --rm python:3.12-slim python
 - `-it` → interativo: o que você digita vai para dentro do container
 - `--rm` → apaga o container quando você sair
 
-Dentro do Python:
-```python
-import sys; sys.version   # 3.12: a versão da imagem, não a da sua máquina
-import pandas             # erro! ModuleNotFoundError
-exit()
-```
+Depois desse comando, **o terminal muda**: aparece o `>>>`. Isso quer dizer que agora você está **dentro do container**, no Python da imagem, e não mais no terminal da sua máquina. O `>>>` é o Python esperando um comando; ele não faz parte do que se digita.
+
+Digite **uma linha de cada vez**, apertando Enter depois de cada uma:
+
+1. Qual Python está rodando:
+   ```python
+   import sys; sys.version
+   ```
+   Resultado: `'3.12.x ...'`. É a versão da imagem, não a da sua máquina.
+2. Tem pandas?
+   ```python
+   import pandas
+   ```
+   Resultado: `ModuleNotFoundError: No module named 'pandas'`. A imagem base tem só o Python, nenhum pacote.
+3. Sair do Python e do container:
+   ```python
+   exit()
+   ```
+   O terminal volta ao normal, e o `--rm` apaga o container.
 
 **Por que fazemos isso:**
 - **Nada foi instalado na sua máquina.** O Python que rodou está dentro da imagem. Mesmo quem não tem Python instalado vê o 3.12.
