@@ -30,7 +30,7 @@ O `Dockerfile` é o que liga as duas coisas. Ele diz: *parta da imagem `python:3
 | `app.py` | A API: recebe um cliente e devolve a probabilidade de cancelar | Parte B |
 | `.dockerignore` | O que **não** vai para dentro da imagem | Parte B |
 | `requirements.lock` | A lista completa do que foi instalado (21 pacotes), com versão exata | Parte C |
-| `Dockerfile.ingenuo` | Uma receita ruim, só para comparar | Parte D |
+| `Dockerfile.inseguro` | Uma receita ruim, só para comparar | Parte D |
 
 ---
 
@@ -473,7 +473,7 @@ docker build -t churn-api:1.1 .
 
 **Por quê.** A cada build, o Docker confere as instruções de cima para baixo. Enquanto nada muda, ele reaproveita a camada pronta. Na primeira instrução que mudou, ele refaz aquela camada e todas as que vêm depois. Como o `COPY app.py` é a **última** linha do Dockerfile, só ela é refeita.
 
-Compare com a C3: lá mudamos os **pacotes** (o lock), que ficam no passo 3. Por isso o `pip install`, o treino e tudo depois foram refeitos, e o build levou cerca de 20 segundos. É por isso que o código vem **por último** no Dockerfile. Se o `COPY` do código viesse antes do `pip install`, como no `Dockerfile.ingenuo`, cada mudança de código reinstalaria todos os pacotes.
+Compare com a C3: lá mudamos os **pacotes** (o lock), que ficam no passo 3. Por isso o `pip install`, o treino e tudo depois foram refeitos, e o build levou cerca de 20 segundos. É por isso que o código vem **por último** no Dockerfile. Se o `COPY` do código viesse antes do `pip install`, como no `Dockerfile.inseguro`, cada mudança de código reinstalaria todos os pacotes.
 
 > O `COPY app.py` também veio `CACHED`? O Docker não viu mudança no `app.py`: confira se o arquivo foi salvo, com o `grep` acima.
 
@@ -493,12 +493,12 @@ No navegador, recarregar o `/docs`: o topo mostra a versão `1.1`. E o `/health`
 
 #### D1. Tamanho
 
-Quer comparar com a receita ruim? O `Dockerfile.ingenuo` usa a imagem `python:3.12` completa, copia o código antes de instalar os pacotes e não fixa nenhuma versão:
+Quer comparar com a receita ruim? O `Dockerfile.inseguro` usa a imagem `python:3.12` completa, copia o código antes de instalar os pacotes e não fixa nenhuma versão:
 ```bash
-docker build -f Dockerfile.ingenuo -t churn-api:ingenuo .
+docker build -f Dockerfile.inseguro -t churn-api:inseguro .
 docker images churn-api
 ```
-A primeira vez demora alguns minutos. Resultado: a `1.0` fica com cerca de **730 MB** e a ingênua com cerca de **2,3 GB**, três vezes maior, só pela imagem base.
+A primeira vez demora alguns minutos. Resultado: a `1.0` fica com cerca de **730 MB** e a insegura com cerca de **2,3 GB**, três vezes maior, só pela imagem base.
 
 **Por que importa:** imagem maior significa build e deploy mais lentos, mais espaço ocupado e mais programas do sistema que podem ter falhas de segurança.
 
@@ -523,7 +523,7 @@ A primeira vez demora alguns minutos. Resultado: a `1.0` fica com cerca de **730
 
 ```bash
 docker rm -f churn
-docker rmi churn-api:1.0 churn-api:1.1 churn-api:ingenuo
+docker rmi churn-api:1.0 churn-api:1.1 churn-api:inseguro
 docker system df
 ```
 O `docker system df` mostra quanto espaço o Docker ainda ocupa.
