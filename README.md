@@ -443,25 +443,49 @@ docker build -t churn-api:1.1 .
 
 #### C4. Por que a ordem das camadas importa
 
-No `app.py`, na linha 10, troque `VERSAO_API = "1.0"` por `VERSAO_API = "1.1"` e **salve o arquivo**. Confira antes de construir:
+**O que mudamos.** Uma única linha do `app.py`, a linha 10:
+```python
+VERSAO_API = "1.0"     # antes
+VERSAO_API = "1.1"     # depois
+```
+O `VERSAO_API` é o número de versão que a própria API informa: aparece no topo da página `/docs`, ao lado do nome `Churn API`, e na resposta do `/health` (`"versao_api": "1.0"`). Não mexemos em pacotes, nos dados nem no modelo. **Só no código.**
+
+**Por que essa mudança.** Mudar o código é o que mais se faz no dia a dia. Escolhemos uma mudança bem pequena e fácil de conferir, para ver o que o Docker faz quando **só o código** muda.
+
+**Onde estamos.** Na C3, construímos a `churn-api:1.1` com o lock. Agora vamos construir de novo, com o mesmo nome `1.1`, só que com o `app.py` alterado.
+
+**1. Mudar e salvar.** No `app.py`, linha 10, trocar `"1.0"` por `"1.1"` e **salvar o arquivo**. Conferir:
 ```bash
 grep VERSAO_API app.py        # tem que mostrar "1.1" (no Windows: Select-String VERSAO_API app.py)
 ```
-E construa de novo:
+
+**2. Construir de novo.**
 ```bash
 docker build -t churn-api:1.1 .
 ```
-**O que acontece:** tudo aparece como `CACHED`, menos o `[8/8] COPY app.py`. O build leva menos de 1 segundo.
+
+**O que acontece:** o build leva **menos de 1 segundo**:
+
+| Passo | Resultado | Por quê |
+|---|---|---|
+| `[1/8]` a `[7/8]`: base, pasta, pacotes, dados, treino | `CACHED` | nada disso mudou desde a C3 |
+| `[8/8] COPY app.py` | refeito | o `app.py` mudou |
+
+**Por quê.** A cada build, o Docker confere as instruções de cima para baixo. Enquanto nada muda, ele reaproveita a camada pronta. Na primeira instrução que mudou, ele refaz aquela camada e todas as que vêm depois. Como o `COPY app.py` é a **última** linha do Dockerfile, só ela é refeita.
+
+Compare com a C3: lá mudamos os **pacotes** (o lock), que ficam no passo 3. Por isso o `pip install`, o treino e tudo depois foram refeitos, e o build levou cerca de 20 segundos. É por isso que o código vem **por último** no Dockerfile. Se o `COPY` do código viesse antes do `pip install`, como no `Dockerfile.ingenuo`, cada mudança de código reinstalaria todos os pacotes.
 
 > O `COPY app.py` também veio `CACHED`? O Docker não viu mudança no `app.py`: confira se o arquivo foi salvo, com o `grep` acima.
 
-**Por quê:** mudamos só o código, e o código é a última camada. Se o `COPY` do código viesse antes do `pip install`, qualquer mudança no código reinstalaria todos os pacotes.
-
-Troque o container pela versão nova e confira o `/health` no `/docs`:
+**3. Conferir que o código novo está no ar.** O container `churn` ainda roda a imagem `1.0`. Trocamos pelo novo:
 ```bash
 docker rm -f churn
 docker run -d -p 8000:8000 --name churn churn-api:1.1
 ```
+- `docker rm -f churn` → apaga o container antigo (o `-f` força, mesmo com ele rodando)
+- `docker run ...` → sobe um container novo, agora da `churn-api:1.1`
+
+No navegador, recarregar o `/docs`: o topo mostra a versão `1.1`. E o `/health` responde `"versao_api": "1.1"`, com o `scikit_learn` ainda na `1.6.1`: o código mudou, os pacotes não.
 
 ---
 
