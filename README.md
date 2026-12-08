@@ -157,18 +157,86 @@ Agora usamos o projeto. O objetivo é transformar esta pasta numa imagem com tud
 - **`treinar.py`:** lê o dataset, treina um modelo simples (4 colunas, regressão logística) e salva em `model/modelo.joblib`. Não é preciso rodar: ele roda **dentro** do build.
 - **`app.py`:** a API, com duas rotas. `/health` devolve a versão do scikit-learn que está **dentro do container**; `/predict` recebe um cliente e devolve a probabilidade de churn.
 
-#### B2. A receita: o `Dockerfile`, bloco a bloco
+#### B2. A receita: o `Dockerfile`, instrução por instrução
 
-| Instrução | O que faz | Por que nesta ordem |
+O `Dockerfile` é um arquivo de texto com a receita da imagem. Cada linha começa com uma **instrução**, em maiúsculas (`FROM`, `COPY`, `RUN`...), seguida do que ela precisa. O Docker lê de cima para baixo, e o `docker build` (B3) executa cada linha.
+
+O nosso, sem os comentários:
+```dockerfile
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY data/ data/
+COPY treinar.py .
+RUN python treinar.py
+COPY app.py .
+EXPOSE 8000
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+```
+
+**As 6 instruções, em uma linha cada:**
+
+| Instrução | Em uma frase |
+|---|---|
+| `FROM` | de qual imagem partir |
+| `WORKDIR` | em qual pasta, dentro da imagem, trabalhar |
+| `COPY` | copiar arquivos da pasta do projeto para dentro da imagem |
+| `RUN` | executar um comando **durante o build**; o resultado fica gravado na imagem |
+| `EXPOSE` | anotar em qual porta a aplicação escuta |
+| `CMD` | o comando que roda **toda vez que um container sobe** |
+
+**Agora, linha a linha:**
+
+**`FROM python:3.12-slim`**
+Todo Dockerfile começa com `FROM`: é a imagem de partida. Aqui, a `python:3.12-slim` da A2, um Linux enxuto com o Python 3.12. O formato é `nome:tag`, e a tag é a versão. Fixamos `3.12-slim` em vez de `latest` porque `latest` muda com o tempo, e o build de amanhã partiria de outra imagem.
+
+**`WORKDIR /app`**
+Define a pasta de trabalho **dentro da imagem**. Se a pasta não existe, ela é criada. Daqui para baixo, tudo acontece em `/app`, e o `.` passa a significar `/app`. Não tem relação com as pastas da sua máquina.
+
+**`COPY requirements.txt .`**
+O `COPY` copia da **pasta do projeto, na sua máquina**, para **dentro da imagem**. O formato é `COPY origem destino`. Aqui, a origem é o `requirements.txt` do projeto e o destino é `.`, a pasta de trabalho. O arquivo vai parar em `/app/requirements.txt`.
+
+**`RUN pip install --no-cache-dir -r requirements.txt`**
+O `RUN` executa um comando dentro da imagem, **durante o build**, e o resultado fica gravado nela. Aqui o comando é o pip:
+- `pip install -r requirements.txt` → instala todos os pacotes da lista (o `-r` quer dizer "leia de um arquivo")
+- `--no-cache-dir` → não guarda uma cópia dos arquivos baixados, o que deixa a imagem menor
+
+Depois desta linha, os 5 pacotes e as dependências deles estão dentro da imagem.
+
+**`COPY data/ data/` e `COPY treinar.py .`**
+Mais dois `COPY`: a pasta `data/` inteira vai para `/app/data/`, e o `treinar.py` vai para `/app/`.
+
+**`RUN python treinar.py`**
+Outro `RUN`: treina o modelo **durante o build**. O arquivo `model/modelo.joblib` é criado dentro da imagem. Por isso quem usa a imagem não precisa treinar nada: o modelo já vem pronto.
+
+**`COPY app.py .`**
+Copia o código da API para `/app/`.
+
+**`EXPOSE 8000`**
+Anota que a API escuta na porta 8000. É uma documentação: **não abre a porta sozinho**. Quem liga a porta da sua máquina à do container é o `-p 8000:8000` do `docker run`, na B4.
+
+**`CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]`**
+O comando que roda **quando um container sobe** a partir da imagem. Ele não roda no build. Cada palavra vai entre aspas, separada por vírgula:
+- `uvicorn` → o servidor que coloca a API no ar
+- `app:app` → no arquivo `app.py`, use o objeto `app` (a API FastAPI)
+- `--host 0.0.0.0` → aceita conexões vindas de fora do container; sem isso, o navegador da sua máquina não alcançaria a API
+- `--port 8000` → escuta na porta 8000, a mesma do `EXPOSE`
+
+**`RUN` x `CMD`:** o `RUN` roda **uma vez, no build**, e o resultado fica na imagem (os pacotes instalados, o modelo treinado). O `CMD` roda **toda vez que um container sobe** (a API no ar).
+
+**Por que nesta ordem.** Cada instrução vira uma **camada** da imagem, e o Docker guarda as camadas em cache. Quando um arquivo muda, a camada dele e todas as que vêm depois são refeitas. Por isso a ordem vai do que muda menos para o que muda mais:
+
+| Ordem | O que é | Muda com que frequência |
 |---|---|---|
-| `FROM python:3.12-slim` | Parte da imagem base (a da A2) | Versão **fixa**, nunca `latest` |
-| `WORKDIR /app` | Cria e entra na pasta `/app`, dentro da imagem | |
-| `COPY requirements.txt .` e `RUN pip install ...` | Copia a lista e instala os pacotes | **Antes** do código: os pacotes mudam pouco, então essa etapa fica guardada (cache) |
-| `COPY data/`, `COPY treinar.py` e `RUN python treinar.py` | Copia os dados e treina; o modelo passa a fazer parte da imagem | Dados mudam menos que o código |
-| `COPY app.py .` | Copia o código da API | **Por último**: é o que mais muda |
-| `EXPOSE 8000` e `CMD [...]` | Indica a porta e o comando que sobe a API | |
+| 1 | imagem base e pasta de trabalho | quase nunca |
+| 2 | pacotes (`requirements.txt` + `pip install`) | às vezes |
+| 3 | dados e treino | às vezes |
+| 4 | código da API (`app.py`) | o tempo todo |
 
-E o `.dockerignore` lista o que **não** deve ir para dentro da imagem (`.git`, ambientes virtuais, a pasta `model/` local), como um `.gitignore` do build.
+Assim, quando mudamos só o código, o `pip install` não roda de novo. Vamos ver isso acontecer na C4.
+
+**O `.dockerignore`.** Fica ao lado do Dockerfile e lista o que **não** deve ir para dentro da imagem, mesmo num `COPY`: a pasta `.git`, ambientes virtuais (`.venv/`), a pasta `model/` local e os próprios Dockerfiles. Funciona como o `.gitignore`, só que para o build.
 
 #### B3. Construir a imagem
 
