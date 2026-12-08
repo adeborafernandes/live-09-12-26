@@ -50,8 +50,16 @@ cd live-09-12-26        # ou live-09-12-26-main, se baixou o ZIP
 
 ### Parte A — Primeiros containers
 
+Primeiro, veja o que já existe na sua máquina:
+```bash
+docker images     # imagens
+docker ps -a      # containers
+```
+Se é a sua primeira vez com Docker, as duas listas vêm vazias, só com o cabeçalho. No Desktop, as abas **Images** e **Containers** também estão vazias. Deixe o Desktop aberto ao lado e veja as imagens aparecerem a cada passo.
+
 ```bash
 docker run hello-world                          # baixa a imagem e cria um container
+docker images                                   # agora aparece: hello-world
 docker run -it --rm python:3.12-slim python     # Python sem instalar Python
 ```
 Dentro do Python:
@@ -61,6 +69,7 @@ import pandas    # erro! a imagem base só tem o Python, nenhum pacote
 exit()
 ```
 ```bash
+docker images                 # agora são duas: hello-world e python:3.12-slim
 docker ps -a                  # todos os containers, inclusive os parados
 docker container prune -f     # apaga os parados
 ```
@@ -74,6 +83,10 @@ docker container prune -f     # apaga os parados
    docker build -t churn-api:1.0 .
    ```
    No meio da saída aparece `AUC no teste: 0.833`: o modelo foi treinado **dentro** do build.
+   ```bash
+   docker images
+   ```
+   A sua imagem, `churn-api` com a tag `1.0`, aparece ao lado das da Parte A. 👀 No Desktop, aba **Images**. O build não baixou o `python:3.12-slim` de novo: reaproveitou o que já estava na máquina.
 3. Suba o container:
    ```bash
    docker run -d -p 8000:8000 --name churn churn-api:1.0
