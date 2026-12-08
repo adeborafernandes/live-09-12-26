@@ -312,10 +312,36 @@ Clientes para testar:
 
 #### B5. Olhar por dentro do container
 
-👀 **No Desktop:** aba **Containers** → `churn`:
-- **Logs:** cada chamada que você fez no `/docs` aparece aqui.
-- **Exec:** um terminal **dentro** do container. Rode `ls model`: o modelo está lá.
-- **Files:** navegue até `/usr/local/lib/python3.12/site-packages`. É ali que os pacotes instalados moram.
+👀 **No Desktop:** aba **Containers** → clicar em `churn`.
+
+**O topo da tela:**
+- `churn` → o nome que demos com `--name`. Ao lado, o ID do container e a imagem de onde ele veio: `churn-api:1.0`.
+- `8000:8000` → a porta ligada com o `-p`. Clicar nela abre a API no navegador.
+- **STATUS: Running** → o container está rodando. Os botões ao lado param, iniciam, reiniciam e apagam o container.
+
+**As abas:**
+
+| Aba | O que mostra |
+|---|---|
+| **Logs** | O que a API imprime. Cada chamada feita no `/docs` aparece aqui, com o código `200` |
+| **Inspect** | A configuração do container (portas, comando, variáveis) |
+| **Exec** | Um terminal **dentro** do container |
+| **Files** | As pastas e os arquivos **dentro** do container |
+| **Stats** | Uso de memória e CPU |
+
+**Na aba Files**, aparece o Linux inteiro que está dentro do container: pastas como `bin`, `etc`, `usr`. Dois lugares interessam:
+
+1. **`/app`**, a pasta do `WORKDIR`, no começo da lista. Dentro dela estão os arquivos que o `COPY` trouxe do projeto (`app.py`, `treinar.py`, `requirements.txt`, `data/`) e a pasta `model/`, com o `modelo.joblib` treinado no build.
+2. **Onde os pacotes moram:** abrir `usr` → `local` → `lib` → `python3.12` → `site-packages`. Cada pasta ali é um pacote instalado pelo `pip install`: `pandas`, `sklearn`, `fastapi`, `numpy`, `scipy`... São os 21 da Parte C.
+
+> A etiqueta **MODIFIED** que aparece em algumas pastas indica que algo mudou ali depois que o container subiu (por exemplo, arquivos de cache que o Python cria ao rodar). Não é preciso se preocupar com ela.
+
+**Na aba Exec**, o mesmo pelo terminal:
+```bash
+ls
+ls model
+```
+O primeiro lista os arquivos de `/app`; o segundo mostra o `modelo.joblib`.
 
 ---
 
