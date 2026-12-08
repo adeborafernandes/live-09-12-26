@@ -1,6 +1,6 @@
 # Live 09/12 — Gerenciamento de pacotes com Docker 🐳
 
-Projeto do hands on da live de **09/12/2026 (19h30)**: uma API que prevê **churn** de clientes de telecom (o mesmo cenário da live de 04/11, de DVC + MLflow), empacotada num container Docker.
+Projeto do hands on da live de **09/12/2026 (19h30)**: uma API que prevê **churn** de clientes de telecom, empacotada num container Docker.
 
 O foco não é o modelo. É **como os pacotes Python entram na imagem** e por que isso decide se o seu modelo roda (ou não) na máquina de outra pessoa.
 
