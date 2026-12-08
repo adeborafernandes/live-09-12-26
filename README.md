@@ -395,10 +395,34 @@ docker exec churn pip freeze
 
 #### C2. Um sinal do problema
 
+**Por que rodar isso.** Na C1 vimos que 16 pacotes vieram sem versão fixa. Isso parece um detalhe, até que um deles cause problema. A C2 mostra que **já está causando**, no nosso projeto, hoje.
+
+O sinal apareceu no build da B3, mas no meio de uma saída longa, e passou despercebido. Para vê-lo isolado, rodamos só o treino de novo, num container descartável da nossa imagem:
 ```bash
 docker run --rm churn-api:1.0 python treinar.py
 ```
-Na saída aparece um `OptimizeWarning`, vindo do **scipy**, um pacote que nem pedimos. Ele veio numa versão mais nova do que a que o scikit-learn 1.6.1 espera. Hoje é só um aviso. Mas é assim que um modelo que funciona hoje pode parar de funcionar amanhã.
+- `docker run --rm` → cria um container, roda e apaga em seguida (como na A2)
+- `churn-api:1.0` → a nossa imagem
+- `python treinar.py` → em vez da API (o `CMD`), roda o script de treino
+
+Isso não muda a imagem: o modelo treinado aqui fica no container descartável e some com ele.
+
+**O que aparece:**
+```
+.../sklearn/linear_model/_logistic.py:451: OptimizeWarning: Unknown solver options: iprint
+Modelo salvo em model/modelo.joblib | AUC no teste: 0.833
+```
+
+**Como ler esse aviso:**
+1. O caminho mostra que ele nasce no **scikit-learn** (`sklearn/linear_model/_logistic.py`), no código da regressão logística.
+2. Para treinar, o scikit-learn chama uma função do **scipy** e passa uma opção chamada `iprint`.
+3. O scipy responde que **não conhece** essa opção: `Unknown solver options`.
+
+Por quê? O scikit-learn está na **1.6.1**, travado no `requirements.txt`. O scipy, que **nem pedimos**, veio na versão mais nova do dia do build: a **1.18.1**. Essa versão é bem mais nova do que a que o scikit-learn 1.6.1 conhecia, e não aceita mais essa opção.
+
+> Para conferir a versão do scipy na imagem: `docker run --rm churn-api:1.0 pip show scipy`
+
+**Por que isso importa.** Hoje é só um aviso, e a AUC continua 0,833. Mas é assim que começa o problema da abertura: nada mudou no nosso código, e mesmo assim o comportamento mudou, porque uma dependência que não controlamos mudou de versão. No próximo build, a mudança pode ser maior, e o aviso pode virar erro. A C3 resolve isso.
 
 #### C3. A solução: o lock
 
