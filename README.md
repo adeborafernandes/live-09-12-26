@@ -4,6 +4,8 @@ Projeto do hands on da live de **09/12/2026 (19h30)**: uma API que prevê **chur
 
 O foco não é o modelo. É **como os pacotes Python entram na imagem** e por que isso decide se o seu modelo roda (ou não) na máquina de outra pessoa.
 
+> Na live, o hands on é demonstrado ao vivo: você assiste e pergunta pelo chat. Este repositório é para **refazer depois**, com calma, junto com a gravação.
+
 ```
 .
 ├── data/telco-churn.csv   # dataset (7.043 clientes)
@@ -18,7 +20,7 @@ O foco não é o modelo. É **como os pacotes Python entram na imagem** e por qu
 
 ---
 
-## Antes da live (10 a 15 min)
+## Para refazer depois: preparando o ambiente (10 a 15 min)
 
 1. Instale o **Docker Desktop**: https://www.docker.com/products/docker-desktop/
    - **Windows:** o instalador pede o **WSL2**; aceite e reinicie se ele pedir.
@@ -29,12 +31,12 @@ O foco não é o modelo. É **como os pacotes Python entram na imagem** e por qu
    docker run hello-world
    docker pull python:3.12-slim
    ```
-   O primeiro tem que imprimir `Hello from Docker!`. O segundo já deixa a imagem base baixada, para o build da live ser rápido.
+   O primeiro tem que imprimir `Hello from Docker!`. O segundo já deixa a imagem base baixada.
 4. Baixe este projeto, de um destes jeitos:
    - **Com Git:** `git clone https://github.com/adeborafernandes/live-09-12-26.git`
    - **Sem Git:** botão verde **Code → Download ZIP** aqui em cima, e descompacte (a pasta vai se chamar `live-09-12-26-main`).
 
-Não conseguiu instalar (notebook da empresa, sem permissão de administrador)? Tudo bem: assista à live e refaça depois com a gravação.
+Não conseguiu instalar (notebook da empresa, sem permissão de administrador)? Leve a dúvida para o grupo de estudos.
 
 ---
 
@@ -115,7 +117,7 @@ docker container prune -f     # apaga os parados
    docker run -d -p 8000:8000 --name churn churn-api:1.1
    ```
 
-### Parte D — Tamanho, camadas e segurança (demo da professora)
+### Parte D — Tamanho, camadas e segurança
 
 ```bash
 docker images churn-api
@@ -135,7 +137,7 @@ docker images churn-api
 | `Conflict. The container name "/churn" is already in use` | Já existe um container com esse nome: `docker rm -f churn` e rode de novo. |
 | Windows: Docker Desktop não sobe | Virtualização desligada na BIOS ou WSL2 faltando. Siga https://docs.docker.com/desktop/setup/install/windows-install/ |
 
-## Limpeza (depois da live)
+## Limpeza (quando terminar)
 
 ```bash
 docker rm -f churn
