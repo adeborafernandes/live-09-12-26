@@ -301,7 +301,7 @@ Os 4 campos do cliente:
 | `Contract` | tipo de contrato: `Month-to-month` (mensal), `One year` ou `Two year` |
 | `InternetService` | tipo de internet: `DSL`, `Fiber optic` (fibra) ou `No` |
 
-A resposta tem 2 campos: `probabilidade_churn`, a chance de o cliente cancelar (de 0 a 1), e `vai_cancelar`, que é `true` quando essa chance passa de 0,5.
+A resposta tem 2 campos: `probabilidade_churn`, a chance de o cliente cancelar (de 0 a 1), e `vai_cancelar`, que é `true` quando essa chance é de 0,5 ou mais.
 
 Clientes para testar:
 
