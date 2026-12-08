@@ -241,12 +241,15 @@ Assim, quando mudamos só o código, o `pip install` não roda de novo. Vamos ve
 #### B3. Construir a imagem
 
 ```bash
-docker build -t churn-api:1.0 .
+docker build --progress=plain -t churn-api:1.0 .
 ```
 - `-t churn-api:1.0` → o nome da imagem (`churn-api`) e a versão, chamada de **tag** (`1.0`)
-- `.` no fim → "use esta pasta"
+- `.` no fim → "use esta pasta" (onde está o `Dockerfile`)
+- `--progress=plain` → mostra a saída completa de cada passo. Sem ele, o Docker resume a saída e esconde o que cada passo imprimiu
 
-**O que acontece:** o Docker executa o `Dockerfile` de cima para baixo. Cada linha `[n/8]` da saída é uma instrução, e cada instrução vira uma **camada** da imagem. No meio da saída aparece `AUC no teste: 0.833`: é o `treinar.py` rodando **dentro** do build.
+**O que acontece:** o Docker executa o `Dockerfile` de cima para baixo. Cada passo `[k/8]` da saída é uma instrução, e cada instrução vira uma **camada** da imagem. No passo `[7/8] RUN python treinar.py` aparece `AUC no teste: 0.833`: é o modelo sendo treinado **dentro** do build. A saída é longa; role até esse passo.
+
+> Rodou o build uma segunda vez e o `AUC` não apareceu? Os passos vieram como `CACHED`: o Docker reaproveitou o que já tinha feito e não treinou de novo. Para ver o treino outra vez: `docker build --no-cache --progress=plain -t churn-api:1.0 .`
 
 ```bash
 docker images
