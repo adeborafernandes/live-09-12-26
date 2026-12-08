@@ -1,37 +1,50 @@
-# Live 09/12 — Gerenciamento de pacotes com Docker 🐳
+# Live 09/12: Gerenciamento de pacotes com Docker 🐳
 
-Projeto do hands on da live de **09/12/2026 (19h30)**: uma API que prevê **churn** de clientes de telecom, empacotada num container Docker.
+Projeto do hands on da live de **09/12/2026 (19h30)**: uma API que prevê **churn** (cancelamento) de clientes de telecom, empacotada num container Docker.
 
 O foco não é o modelo. É **como os pacotes Python entram na imagem** e por que isso decide se o seu modelo roda (ou não) na máquina de outra pessoa.
 
-> Na live, o hands on é demonstrado ao vivo: você assiste e pergunta pelo chat. Este repositório é para **refazer depois**, com calma, junto com a gravação.
-
-```
-.
-├── data/telco-churn.csv   # dataset (7.043 clientes)
-├── treinar.py             # treina e salva model/modelo.joblib (roda dentro do docker build)
-├── app.py                 # API FastAPI: /health, /predict, /docs
-├── requirements.txt       # os 5 pacotes que EU peço, com versão fixa
-├── requirements.lock      # os 21 que de fato são instalados (Parte C)
-├── Dockerfile             # a receita boa
-├── Dockerfile.ingenuo     # a receita ruim, só para comparar
-└── .dockerignore          # o ".gitignore" do docker build
-```
+> Na live, o hands on é demonstrado ao vivo: você assiste e pergunta pelo chat. Este repositório é para **refazer depois**, com calma, junto com a gravação. Não é preciso ler os arquivos antes: cada um é explicado no passo em que aparece.
 
 ---
 
-## Para refazer depois: preparando o ambiente (10 a 15 min)
+## Antes de começar: de onde vem cada coisa
+
+Neste hands on, usamos coisas que vêm de **dois lugares diferentes**:
+
+| O quê | De onde vem | Como chega na sua máquina |
+|---|---|---|
+| **O projeto**: código, dados, `Dockerfile` (esta pasta) | **GitHub**, este repositório | `git clone` ou **Download ZIP** |
+| **As imagens prontas**: `hello-world`, `python:3.12-slim` | **Docker Hub**, o repositório público de imagens | O próprio Docker baixa, na primeira vez que precisa |
+
+O `Dockerfile` é o que liga as duas coisas. Ele diz: *parta da imagem `python:3.12-slim`, que vem do Docker Hub, e coloque em cima dela os pacotes e os arquivos deste projeto*. O resultado é uma **imagem nova, nossa**: a `churn-api`.
+
+### O que tem na pasta
+
+| Arquivo | O que é | Quando usamos |
+|---|---|---|
+| `Dockerfile` | A receita da nossa imagem: de qual imagem partir, o que instalar, o que copiar | Parte B |
+| `requirements.txt` | A lista dos 5 pacotes que o projeto pede, cada um com versão fixa (`==`) | Parte B |
+| `data/telco-churn.csv` | O dataset: 7.043 clientes | Parte B (dentro do build) |
+| `treinar.py` | Treina o modelo e salva em `model/modelo.joblib` | Parte B (dentro do build) |
+| `app.py` | A API: recebe um cliente e devolve a probabilidade de cancelar | Parte B |
+| `.dockerignore` | O que **não** vai para dentro da imagem | Parte B |
+| `requirements.lock` | A lista completa do que foi instalado (21 pacotes), com versão exata | Parte C |
+| `Dockerfile.ingenuo` | Uma receita ruim, só para comparar | Parte D |
+
+---
+
+## Preparando o ambiente (10 a 15 min)
 
 1. Instale o **Docker Desktop**: https://www.docker.com/products/docker-desktop/
    - **Windows:** o instalador pede o **WSL2**; aceite e reinicie se ele pedir.
    - **Mac:** escolha a versão certa do chip (Apple Silicon ou Intel).
 2. Abra o Docker Desktop e espere aparecer **Engine running** (canto inferior esquerdo).
-3. No terminal (**PowerShell** no Windows, **Terminal** no Mac), rode:
+3. No terminal (**PowerShell** no Windows, **Terminal** no Mac), confira se o Docker responde:
    ```bash
-   docker run hello-world
-   docker pull python:3.12-slim
+   docker version
    ```
-   O primeiro tem que imprimir `Hello from Docker!`. O segundo já deixa a imagem base baixada.
+   Tem que aparecer uma seção **Client** e outra **Server**. Se só aparecer a Client, o Docker Desktop ainda está iniciando.
 4. Baixe este projeto, de um destes jeitos:
    - **Com Git:** `git clone https://github.com/adeborafernandes/live-09-12-26.git`
    - **Sem Git:** botão verde **Code → Download ZIP** aqui em cima, e descompacte (a pasta vai se chamar `live-09-12-26-main`).
@@ -48,107 +61,219 @@ Todos os comandos rodam **dentro da pasta do projeto**, com o **Docker Desktop a
 cd live-09-12-26        # ou live-09-12-26-main, se baixou o ZIP
 ```
 
-### Parte A — Primeiros containers
+### Parte A: primeiros containers
 
-Primeiro, veja o que já existe na sua máquina:
-```bash
-docker images     # imagens
-docker ps -a      # containers
-```
-Se é a sua primeira vez com Docker, as duas listas vêm vazias, só com o cabeçalho. No Desktop, as abas **Images** e **Containers** também estão vazias. Deixe o Desktop aberto ao lado e veja as imagens aparecerem a cada passo.
+Antes de usar o projeto, vamos entender o básico: o que é uma imagem, o que é um container, e o que vem na imagem de onde o projeto parte.
+
+#### A0. O que já existe na sua máquina
 
 ```bash
-docker run hello-world                          # baixa a imagem e cria um container
-docker images                                   # agora aparece: hello-world
+docker images     # lista as imagens
+docker ps -a      # lista os containers, inclusive os parados
 ```
+Se é a sua primeira vez com Docker, as duas listas vêm vazias, só com o cabeçalho. No Desktop, as abas **Images** e **Containers** também estão vazias. Deixe o Desktop aberto ao lado: a cada passo, uma imagem nova vai aparecer.
 
-**Por dentro da imagem base do projeto.** O próximo comando abre um container da `python:3.12-slim`, a mesma imagem que o nosso `Dockerfile` usa na primeira linha (`FROM python:3.12-slim`). A ideia é ver o que vem nela antes de adicionarmos qualquer coisa. Ele **não instala Python** na sua máquina: o Python está dentro da imagem, e o `--rm` apaga o container quando você sai.
+#### A1. O primeiro container
 
+**O que estamos fazendo:** rodando a imagem mais simples que existe, a `hello-world`, para ver o ciclo completo do Docker.
+
+```bash
+docker run hello-world
+docker images
+```
+**O que acontece:** o Docker procura a imagem `hello-world` na sua máquina e não acha. Então **baixa do Docker Hub**, cria um container a partir dela, o container imprime a mensagem `Hello from Docker!` e **termina**. Agora o `docker images` lista **uma** imagem.
+
+👀 **No Desktop:** aba **Images** → `hello-world`. Aba **Containers** → um container parado (*Exited*) com um nome sorteado.
+
+#### A2. A imagem base do projeto
+
+**O que estamos fazendo:** baixando a imagem de onde o nosso projeto parte, e olhando o que vem dentro dela.
+
+Abra o `Dockerfile` e veja a primeira instrução:
+```dockerfile
+FROM python:3.12-slim
+```
+Isso quer dizer que a nossa imagem **parte** da `python:3.12-slim`: um Linux enxuto (*slim*) que já vem com o Python 3.12. Essa imagem não está no GitHub: ela vem do **Docker Hub**. Vamos baixá-la:
+
+```bash
+docker pull python:3.12-slim
+docker images
+```
+**O que acontece:** o `docker pull` só baixa, não roda nada. Agora são **duas** imagens: `hello-world` e `python:3.12-slim`.
+
+Agora vamos **olhar dentro** dela, abrindo um container com o Python:
 ```bash
 docker run -it --rm python:3.12-slim python
 ```
-`-it` = interativo · `--rm` = apaga o container ao sair · `python` no fim = o comando que roda dentro do container.
+- `python:3.12-slim` → a imagem (já está na máquina, então não baixa de novo)
+- `python` no fim → o comando que roda dentro do container: abre o Python interativo
+- `-it` → interativo: o que você digita vai para dentro do container
+- `--rm` → apaga o container quando você sair
 
 Dentro do Python:
 ```python
 import sys; sys.version   # 3.12: a versão da imagem, não a da sua máquina
-import pandas             # erro! a imagem base só tem o Python, nenhum pacote
+import pandas             # erro! ModuleNotFoundError
 exit()
 ```
-O que isso mostra:
-- A imagem é um ambiente pronto: o Python é sempre o 3.12, seja qual for o da sua máquina.
-- A imagem base não traz pacotes. Os pacotes somos nós que decidimos, no `Dockerfile`.
-- Ela fica baixada e é reaproveitada no `docker build` da Parte B.
+
+**Por que fazemos isso:**
+- **Nada foi instalado na sua máquina.** O Python que rodou está dentro da imagem. Mesmo quem não tem Python instalado vê o 3.12.
+- **A imagem base não traz pacotes.** Ela tem só o Python. Quem decide os pacotes somos nós, no `Dockerfile`, e é disso que trata a aula.
+- **Ela fica baixada.** Na Parte B, o `docker build` reaproveita essa imagem, sem baixar de novo.
+
+#### A3. Ver e limpar os containers
+
 ```bash
-docker images                 # agora são duas: hello-world e python:3.12-slim
-docker ps -a                  # todos os containers, inclusive os parados
-docker container prune -f     # apaga os parados
+docker ps -a                  # o container do hello-world aparece, parado
+docker container prune -f     # apaga os containers parados
 ```
-👀 **No Desktop:** aba **Images** (as imagens baixadas) e aba **Containers**.
+O container do Python não aparece na lista: o `--rm` já o apagou. As imagens continuam lá: apagar um container não apaga a imagem.
 
-### Parte B — Empacotar a API de churn
+👀 **No Desktop:** o mesmo pela aba **Containers** (botão de lixeira).
 
-1. Leia o `Dockerfile`: cada bloco tem um comentário explicando o que faz e **por que está naquela ordem**.
-2. Construa a imagem:
-   ```bash
-   docker build -t churn-api:1.0 .
-   ```
-   No meio da saída aparece `AUC no teste: 0.833`: o modelo foi treinado **dentro** do build.
-   ```bash
-   docker images
-   ```
-   A sua imagem, `churn-api` com a tag `1.0`, aparece ao lado das da Parte A. 👀 No Desktop, aba **Images**. O build não baixou o `python:3.12-slim` de novo: reaproveitou o que já estava na máquina.
-3. Suba o container:
-   ```bash
-   docker run -d -p 8000:8000 --name churn churn-api:1.0
-   ```
-   `-d` = em segundo plano · `-p 8000:8000` = porta da minha máquina : porta do container · `--name` = nome do container.
-4. Abra no navegador: **http://localhost:8000/docs**
-   - `GET /health` → **Try it out** → **Execute**. Mostra a versão do scikit-learn **de dentro do container**.
-   - `POST /predict` → **Try it out**, teste estes dois clientes:
-     ```json
-     {"tenure": 2, "MonthlyCharges": 85.5, "Contract": "Month-to-month", "InternetService": "Fiber optic"}
-     ```
-     ```json
-     {"tenure": 60, "MonthlyCharges": 40, "Contract": "Two year", "InternetService": "DSL"}
-     ```
-5. 👀 **No Desktop:** aba **Containers** → `churn` → **Logs** (cada chamada aparece aqui), **Exec** (terminal dentro do container: rode `ls model`) e **Files**.
+---
 
-### Parte C — Os pacotes dentro da imagem
+### Parte B: empacotar a API de churn
 
-1. Pedi 5 pacotes. Quantos foram instalados?
-   ```bash
-   docker exec churn pip freeze
-   ```
-   Os que você não pediu são **dependências transitivas** (as dependências das dependências). Elas **não** estão com versão travada.
-2. Troque para o **lock** (todos os pacotes com versão exata). No `Dockerfile`, troque `requirements.txt` por `requirements.lock` nas duas linhas:
-   ```dockerfile
-   COPY requirements.lock .
-   RUN pip install --no-cache-dir -r requirements.lock
-   ```
-   ```bash
-   docker build -t churn-api:1.1 .
-   ```
-   Repare: o `pip install` e tudo que vem depois são refeitos.
-3. Agora mude **só o código**: no `app.py`, troque `VERSAO_API = "1.0"` por `VERSAO_API = "1.1"` e construa de novo:
-   ```bash
-   docker build -t churn-api:1.1 .
-   ```
-   Quase tudo aparece como `CACHED` e o build leva menos de 1 segundo. **A ordem das camadas importa.**
-4. Troque o container pela versão nova e confira o `/health` no `/docs`:
-   ```bash
-   docker rm -f churn
-   docker run -d -p 8000:8000 --name churn churn-api:1.1
-   ```
+Agora usamos o projeto. O objetivo é transformar esta pasta numa imagem com tudo que a API precisa, e rodar essa imagem.
 
-### Parte D — Tamanho, camadas e segurança
+#### B1. O que o projeto faz
+
+- **`requirements.txt`:** os 5 pacotes que o projeto pede, todos com versão fixa (`==`). Por exemplo, `scikit-learn==1.6.1` instala sempre a 1.6.1.
+- **`treinar.py`:** lê o dataset, treina um modelo simples (4 colunas, regressão logística) e salva em `model/modelo.joblib`. Não é preciso rodar: ele roda **dentro** do build.
+- **`app.py`:** a API, com duas rotas. `/health` devolve a versão do scikit-learn que está **dentro do container**; `/predict` recebe um cliente e devolve a probabilidade de churn.
+
+#### B2. A receita: o `Dockerfile`, bloco a bloco
+
+| Instrução | O que faz | Por que nesta ordem |
+|---|---|---|
+| `FROM python:3.12-slim` | Parte da imagem base (a da A2) | Versão **fixa**, nunca `latest` |
+| `WORKDIR /app` | Cria e entra na pasta `/app`, dentro da imagem | |
+| `COPY requirements.txt .` e `RUN pip install ...` | Copia a lista e instala os pacotes | **Antes** do código: os pacotes mudam pouco, então essa etapa fica guardada (cache) |
+| `COPY data/`, `COPY treinar.py` e `RUN python treinar.py` | Copia os dados e treina; o modelo passa a fazer parte da imagem | Dados mudam menos que o código |
+| `COPY app.py .` | Copia o código da API | **Por último**: é o que mais muda |
+| `EXPOSE 8000` e `CMD [...]` | Indica a porta e o comando que sobe a API | |
+
+E o `.dockerignore` lista o que **não** deve ir para dentro da imagem (`.git`, ambientes virtuais, a pasta `model/` local), como um `.gitignore` do build.
+
+#### B3. Construir a imagem
 
 ```bash
+docker build -t churn-api:1.0 .
+```
+- `-t churn-api:1.0` → o nome da imagem (`churn-api`) e a versão, chamada de **tag** (`1.0`)
+- `.` no fim → "use esta pasta"
+
+**O que acontece:** o Docker executa o `Dockerfile` de cima para baixo. Cada linha `[n/8]` da saída é uma instrução, e cada instrução vira uma **camada** da imagem. No meio da saída aparece `AUC no teste: 0.833`: é o `treinar.py` rodando **dentro** do build.
+
+```bash
+docker images
+```
+A sua imagem, `churn-api` com a tag `1.0`, aparece ao lado das da Parte A. O build não baixou o `python:3.12-slim` de novo: reaproveitou o que já estava na máquina desde a A2.
+
+👀 **No Desktop:** aba **Images** → `churn-api:1.0`.
+
+#### B4. Subir o container e usar a API
+
+```bash
+docker run -d -p 8000:8000 --name churn churn-api:1.0
+```
+- `-d` → roda em segundo plano, liberando o terminal
+- `-p 8000:8000` → liga a porta 8000 da sua máquina à porta 8000 do container
+- `--name churn` → dá um nome ao container (senão o Docker sorteia um)
+
+Abra no navegador: **http://localhost:8000/docs**. Essa página é gerada pela própria API e permite testar as rotas sem escrever código.
+- `GET /health` → **Try it out** → **Execute**. Resposta: `{"status":"ok","versao_api":"1.0","scikit_learn":"1.6.1"}`.
+- `POST /predict` → **Try it out**, teste estes dois clientes:
+
+| Cliente | JSON | Resultado |
+|---|---|---|
+| Novo, plano mensal, fibra | `{"tenure": 2, "MonthlyCharges": 85.5, "Contract": "Month-to-month", "InternetService": "Fiber optic"}` | 0,698: deve cancelar |
+| 5 anos de casa, contrato de 2 anos | `{"tenure": 60, "MonthlyCharges": 40, "Contract": "Two year", "InternetService": "DSL"}` | 0,018: deve ficar |
+
+#### B5. Olhar por dentro do container
+
+👀 **No Desktop:** aba **Containers** → `churn`:
+- **Logs:** cada chamada que você fez no `/docs` aparece aqui.
+- **Exec:** um terminal **dentro** do container. Rode `ls model`: o modelo está lá.
+- **Files:** navegue até `/usr/local/lib/python3.12/site-packages`. É ali que os pacotes instalados moram.
+
+---
+
+### Parte C: os pacotes dentro da imagem
+
+O `requirements.txt` pede 5 pacotes. Mas o que de fato foi instalado?
+
+#### C1. Pedi 5, instalou quantos?
+
+```bash
+docker exec churn pip freeze
+```
+**O que acontece:** o `docker exec` roda um comando dentro de um container que já está rodando. O `pip freeze` lista tudo que está instalado: são **21 pacotes**.
+
+**Por quê:** cada pacote que pedimos tem as suas próprias dependências. O `pandas` precisa do `numpy`, o `scikit-learn` precisa do `scipy`, e assim por diante. São as **dependências transitivas**. As 5 que pedimos têm versão fixa; as outras 16, **não**: o pip instala a versão mais nova que existe no dia do build. Num build daqui a três meses, podem vir outras.
+
+#### C2. Um sinal do problema
+
+```bash
+docker run --rm churn-api:1.0 python treinar.py
+```
+Na saída aparece um `OptimizeWarning`, vindo do **scipy**, um pacote que nem pedimos. Ele veio numa versão mais nova do que a que o scikit-learn 1.6.1 espera. Hoje é só um aviso. Mas é assim que um modelo que funciona hoje pode parar de funcionar amanhã.
+
+#### C3. A solução: o lock
+
+Abra o `requirements.lock`: são os 21 pacotes, **todos com versão exata**. Ele foi gerado a partir da imagem que funcionou, com `pip freeze`, e as versões do `scipy` e do `numpy` foram ajustadas para a mesma época do scikit-learn 1.6.1.
+
+No `Dockerfile`, troque `requirements.txt` por `requirements.lock` nas duas linhas:
+```dockerfile
+COPY requirements.lock .
+RUN pip install --no-cache-dir -r requirements.lock
+```
+E construa a versão 1.1:
+```bash
+docker build -t churn-api:1.1 .
+```
+**O que acontece:** o `FROM` e o `WORKDIR` aparecem como `CACHED` (reaproveitados). Do `pip install` para baixo, tudo é refeito, porque a camada dos pacotes mudou e as seguintes dependem dela. O `OptimizeWarning` some e a AUC continua 0,833.
+
+> **requirements = o que pedimos · lock = o que foi instalado, com versão exata**
+
+#### C4. Por que a ordem das camadas importa
+
+No `app.py`, troque `VERSAO_API = "1.0"` por `VERSAO_API = "1.1"` e construa de novo:
+```bash
+docker build -t churn-api:1.1 .
+```
+**O que acontece:** tudo aparece como `CACHED`, menos o `COPY app.py`. O build leva menos de 1 segundo.
+
+**Por quê:** mudamos só o código, e o código é a última camada. Se o `COPY` do código viesse antes do `pip install`, qualquer mudança no código reinstalaria todos os pacotes.
+
+Troque o container pela versão nova e confira o `/health` no `/docs`:
+```bash
+docker rm -f churn
+docker run -d -p 8000:8000 --name churn churn-api:1.1
+```
+
+---
+
+### Parte D: tamanho, camadas e segurança
+
+#### D1. Tamanho
+
+Quer comparar com a receita ruim? O `Dockerfile.ingenuo` usa a imagem `python:3.12` completa, copia o código antes de instalar os pacotes e não fixa nenhuma versão:
+```bash
+docker build -f Dockerfile.ingenuo -t churn-api:ingenuo .
 docker images churn-api
 ```
-👀 **No Desktop:** aba **Images** → `churn-api:1.1` → camadas (cada linha do Dockerfile) e vulnerabilidades (Docker Scout).
+A primeira vez demora alguns minutos. Resultado: a `1.0` fica com cerca de **730 MB** e a ingênua com cerca de **2,3 GB**, três vezes maior, só pela imagem base.
 
-> Quer comparar com a receita ruim? `docker build -f Dockerfile.ingenuo -t churn-api:ingenuo .` (fica com ~2,3 GB e demora alguns minutos na primeira vez).
+**Por que importa:** imagem maior significa build e deploy mais lentos, mais espaço ocupado e mais programas do sistema que podem ter falhas de segurança.
+
+#### D2. Camadas e vulnerabilidades
+
+👀 **No Desktop:** aba **Images** → `churn-api:1.1`:
+- **Camadas:** cada instrução do `Dockerfile` aparece com o seu tamanho. A do `pip install` é a mais pesada depois da base.
+- **Vulnerabilidades (Docker Scout):** lista os pacotes com falhas de segurança conhecidas, do sistema e do Python. Pode pedir login no Docker Hub.
 
 ---
 
@@ -165,9 +290,10 @@ docker images churn-api
 
 ```bash
 docker rm -f churn
-docker rmi churn-api:1.0 churn-api:1.1
+docker rmi churn-api:1.0 churn-api:1.1 churn-api:ingenuo
 docker system df
 ```
+O `docker system df` mostra quanto espaço o Docker ainda ocupa.
 
 ---
 
