@@ -60,14 +60,25 @@ Se é a sua primeira vez com Docker, as duas listas vêm vazias, só com o cabe�
 ```bash
 docker run hello-world                          # baixa a imagem e cria um container
 docker images                                   # agora aparece: hello-world
-docker run -it --rm python:3.12-slim python     # Python sem instalar Python
 ```
+
+**Por dentro da imagem base do projeto.** O próximo comando abre um container da `python:3.12-slim`, a mesma imagem que o nosso `Dockerfile` usa na primeira linha (`FROM python:3.12-slim`). A ideia é ver o que vem nela antes de adicionarmos qualquer coisa. Ele **não instala Python** na sua máquina: o Python está dentro da imagem, e o `--rm` apaga o container quando você sai.
+
+```bash
+docker run -it --rm python:3.12-slim python
+```
+`-it` = interativo · `--rm` = apaga o container ao sair · `python` no fim = o comando que roda dentro do container.
+
 Dentro do Python:
 ```python
-import sys; sys.version
-import pandas    # erro! a imagem base só tem o Python, nenhum pacote
+import sys; sys.version   # 3.12: a versão da imagem, não a da sua máquina
+import pandas             # erro! a imagem base só tem o Python, nenhum pacote
 exit()
 ```
+O que isso mostra:
+- A imagem é um ambiente pronto: o Python é sempre o 3.12, seja qual for o da sua máquina.
+- A imagem base não traz pacotes. Os pacotes somos nós que decidimos, no `Dockerfile`.
+- Ela fica baixada e é reaproveitada no `docker build` da Parte B.
 ```bash
 docker images                 # agora são duas: hello-world e python:3.12-slim
 docker ps -a                  # todos os containers, inclusive os parados
