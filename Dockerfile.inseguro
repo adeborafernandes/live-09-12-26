@@ -1,10 +1,6 @@
 # Versão "insegura", só para comparar na live. NÃO use como modelo.
-# Problemas:
-#  1. Imagem base completa (python:3.12): cerca de 3 vezes maior e com mais vulnerabilidades.
-#  2. COPY . . leva a pasta inteira para dentro da imagem, inclusive arquivos com segredos (.env).
-#  3. COPY . . antes do pip install: qualquer mudança no código reinstala TODOS os pacotes.
-#  4. Nenhum USER: o container roda como root.
-#  5. Pacotes sem versão fixa: cada build pode instalar versões diferentes.
+# Problemas: imagem base completa (bem maior), COPY . . antes do pip install
+# (qualquer mudança no código reinstala TODOS os pacotes) e pacotes sem versão fixa.
 FROM python:3.12
 WORKDIR /app
 COPY . .

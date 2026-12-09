@@ -2,7 +2,7 @@
 
 Projeto do hands on da live de **09/12/2026 (19h30)**: uma API que prevê **churn** (cancelamento) de clientes de telecom, empacotada num container Docker.
 
-O foco não é o modelo. É **como empacotar uma aplicação de ML numa imagem Docker**, do jeito certo: pequena, segura e rápida de reconstruir. No fim, comparamos com uma receita insegura, que também funciona, para ver o que ela tem de errado.
+O foco não é o modelo. É **como os pacotes Python entram na imagem** e por que isso decide se o seu modelo roda (ou não) na máquina de outra pessoa.
 
 > Na live, o hands on é demonstrado ao vivo: você assiste e pergunta pelo chat. Este repositório é para **refazer depois**, com calma, junto com a gravação. Não é preciso ler os arquivos antes: cada um é explicado no passo em que aparece.
 
@@ -29,8 +29,8 @@ O `Dockerfile` é o que liga as duas coisas. Ele diz: *parta da imagem `python:3
 | `treinar.py` | Treina o modelo e salva em `model/modelo.joblib` | Parte B (dentro do build) |
 | `app.py` | A API: recebe um cliente e devolve a probabilidade de cancelar | Parte B |
 | `.dockerignore` | O que **não** vai para dentro da imagem | Parte B |
-| `.gitignore` | O que **não** vai para o GitHub (inclusive o `.env`) | Parte C |
-| `Dockerfile.inseguro` | Uma receita insegura, só para comparar | Parte C |
+| `requirements.lock` | A lista completa do que foi instalado (21 pacotes), com versão exata | Parte C |
+| `Dockerfile.inseguro` | Uma receita ruim, só para comparar | Parte D |
 
 ---
 
@@ -165,19 +165,17 @@ O nosso, sem os comentários:
 ```dockerfile
 FROM python:3.12-slim
 WORKDIR /app
-RUN useradd --create-home appuser
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY data/ data/
 COPY treinar.py .
 RUN python treinar.py
 COPY app.py .
-USER appuser
 EXPOSE 8000
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-**As 7 instruções, em uma linha cada:**
+**As 6 instruções, em uma linha cada:**
 
 | Instrução | Em uma frase |
 |---|---|
@@ -185,7 +183,6 @@ CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
 | `WORKDIR` | em qual pasta, dentro da imagem, trabalhar |
 | `COPY` | copiar arquivos da pasta do projeto para dentro da imagem |
 | `RUN` | executar um comando **durante o build**; o resultado fica gravado na imagem |
-| `USER` | com qual usuário o container roda |
 | `EXPOSE` | anotar em qual porta a aplicação escuta |
 | `CMD` | o comando que roda **toda vez que um container sobe** |
 
@@ -197,14 +194,11 @@ Todo Dockerfile começa com `FROM`: é a imagem de partida. Aqui, a `python:3.12
 **`WORKDIR /app`**
 Define a pasta de trabalho **dentro da imagem**. Se a pasta não existe, ela é criada. Daqui para baixo, tudo acontece em `/app`, e o `.` passa a significar `/app`. Não tem relação com as pastas da sua máquina.
 
-**`RUN useradd --create-home appuser`**
-O `RUN` executa um comando dentro da imagem, **durante o build**, e o resultado fica gravado nela (vamos ver mais dele logo abaixo). Aqui, o comando `useradd` cria um usuário comum do Linux, chamado `appuser`, sem poderes de administrador. O `--create-home` cria a pasta pessoal dele. Ele só passa a ser usado no fim, no `USER`.
-
 **`COPY requirements.txt .`**
 O `COPY` copia da **pasta do projeto, na sua máquina**, para **dentro da imagem**. O formato é `COPY origem destino`. Aqui, a origem é o `requirements.txt` do projeto e o destino é `.`, a pasta de trabalho. O arquivo vai parar em `/app/requirements.txt`.
 
 **`RUN pip install --no-cache-dir -r requirements.txt`**
-Outro `RUN`, agora com o pip:
+O `RUN` executa um comando dentro da imagem, **durante o build**, e o resultado fica gravado nela. Aqui o comando é o pip:
 - `pip install -r requirements.txt` → instala todos os pacotes da lista (o `-r` quer dizer "leia de um arquivo")
 - `--no-cache-dir` → não guarda uma cópia dos arquivos baixados, o que deixa a imagem menor
 
@@ -217,10 +211,7 @@ Mais dois `COPY`: a pasta `data/` inteira vai para `/app/data/`, e o `treinar.py
 Outro `RUN`: treina o modelo **durante o build**. O arquivo `model/modelo.joblib` é criado dentro da imagem. Por isso quem usa a imagem não precisa treinar nada: o modelo já vem pronto.
 
 **`COPY app.py .`**
-Copia o código da API para `/app/`. Repare que cada `COPY` diz exatamente o que entra na imagem. Nada além disso vai junto, e isso vai importar na Parte C.
-
-**`USER appuser`**
-Daqui para baixo, tudo roda com o usuário `appuser`, inclusive a API. Sem esta linha, o container rodaria como `root`, o administrador do Linux, que pode tudo. Ele vem depois do treino porque o treino precisa gravar o modelo em `/app`, e essa pasta pertence ao root.
+Copia o código da API para `/app/`.
 
 **`EXPOSE 8000`**
 Anota que a API escuta na porta 8000. É uma documentação: **não abre a porta sozinho**. Quem liga a porta da sua máquina à do container é o `-p 8000:8000` do `docker run`, na B4.
@@ -238,12 +229,12 @@ O comando que roda **quando um container sobe** a partir da imagem. Ele não rod
 
 | Ordem | O que é | Muda com que frequência |
 |---|---|---|
-| 1 | imagem base, pasta de trabalho e usuário | quase nunca |
+| 1 | imagem base e pasta de trabalho | quase nunca |
 | 2 | pacotes (`requirements.txt` + `pip install`) | às vezes |
 | 3 | dados e treino | às vezes |
 | 4 | código da API (`app.py`) | o tempo todo |
 
-Assim, quando mudamos só o código, o `pip install` não roda de novo. Vamos ver isso acontecer na C6.
+Assim, quando mudamos só o código, o `pip install` não roda de novo. Vamos ver isso acontecer na C4.
 
 **O `.dockerignore`.** Fica ao lado do Dockerfile e lista o que **não** deve ir para dentro da imagem, mesmo num `COPY`: a pasta `.git`, ambientes virtuais (`.venv/`), a pasta `model/` local e os próprios Dockerfiles. Funciona como o `.gitignore`, só que para o build.
 
@@ -256,7 +247,7 @@ docker build --progress=plain -t churn-api:1.0 .
 - `.` no fim → "use esta pasta" (onde está o `Dockerfile`)
 - `--progress=plain` → mostra a saída completa de cada passo. Sem ele, o Docker resume a saída e esconde o que cada passo imprimiu
 
-**O que acontece:** o Docker executa o `Dockerfile` de cima para baixo. Cada passo `[k/9]` da saída é uma instrução, e cada instrução vira uma **camada** da imagem. No passo `[8/9] RUN python treinar.py` aparece `AUC no teste: 0.833`: é o modelo sendo treinado **dentro** do build. A saída é longa; role até esse passo.
+**O que acontece:** o Docker executa o `Dockerfile` de cima para baixo. Cada passo `[k/8]` da saída é uma instrução, e cada instrução vira uma **camada** da imagem. No passo `[7/8] RUN python treinar.py` aparece `AUC no teste: 0.833`: é o modelo sendo treinado **dentro** do build. A saída é longa; role até esse passo.
 
 > Rodou o build uma segunda vez e o `AUC` não apareceu? Os passos vieram como `CACHED`: o Docker reaproveitou o que já tinha feito e não treinou de novo. Para ver o treino outra vez: `docker build --no-cache --progress=plain -t churn-api:1.0 .`
 
@@ -341,145 +332,148 @@ Clientes para testar:
 **Na aba Files**, aparece o Linux inteiro que está dentro do container: pastas como `bin`, `etc`, `usr`. Dois lugares interessam:
 
 1. **`/app`**, a pasta do `WORKDIR`, no começo da lista. Dentro dela estão os arquivos que o `COPY` trouxe do projeto (`app.py`, `treinar.py`, `requirements.txt`, `data/`) e a pasta `model/`, com o `modelo.joblib` treinado no build.
-2. **Onde os pacotes moram:** abrir `usr` → `local` → `lib` → `python3.12` → `site-packages`. Cada pasta ali é um pacote instalado pelo `pip install`: `pandas`, `sklearn`, `fastapi`, `numpy`, `scipy`... Pedimos 5 no `requirements.txt`, mas aparecem bem mais: cada pacote traz os pacotes de que ele depende.
+2. **Onde os pacotes moram:** abrir `usr` → `local` → `lib` → `python3.12` → `site-packages`. Cada pasta ali é um pacote instalado pelo `pip install`: `pandas`, `sklearn`, `fastapi`, `numpy`, `scipy`... São os 21 da Parte C.
    - Dentro de `lib` aparecem só alguns arquivos `libpython...` e as pastas `pkgconfig` e `python3.12`. É preciso abrir a `python3.12`.
    - A `python3.12` tem centenas de arquivos: é a biblioteca padrão do Python, que já vem na imagem base. Estão em ordem alfabética, e a `site-packages` fica **perto do fim** da lista: é preciso rolar bastante.
    - Caminho mais rápido: na aba **Exec**, rodar `ls /usr/local/lib/python3.12/site-packages`.
+
+> A etiqueta **MODIFIED** marca as pastas que mudaram depois que o container subiu, em relação à imagem. Aqui, o que mudou são arquivos de cache (`__pycache__`) que o Python cria ao rodar a API. Não é preciso se preocupar com ela. Para ver a lista exata pelo terminal: `docker diff churn`.
 
 **Na aba Exec**, o mesmo pelo terminal:
 ```bash
 ls
 ls model
-whoami
 ```
-O primeiro lista os arquivos de `/app`; o segundo mostra o `modelo.joblib`; o terceiro responde `appuser`, o usuário do `USER` (voltamos a isso na Parte C).
+O primeiro lista os arquivos de `/app`; o segundo mostra o `modelo.joblib`.
 
 ---
 
-### Parte C: boas práticas, a imagem boa x a imagem insegura
+### Parte C: os pacotes dentro da imagem
 
-> **Objetivo da parte:** comparar a nossa receita com uma receita insegura, que também funciona, e ver na prática por que ela não deveria ir para produção: tamanho, usuário root, segredo dentro da imagem, cache e vulnerabilidades.
+Até aqui, a imagem funciona e a API responde. Agora vem a pergunta central da aula: **o que exatamente foi instalado dentro dessa imagem?** Na B5, a pasta `site-packages` estava cheia de pacotes. Mas o nosso pedido foi bem menor.
 
-A imagem funciona e a API responde. Mas funcionar não basta. Agora vamos construir uma segunda imagem do mesmo projeto, com uma receita que muita gente escreve no começo. Ela também funciona. A pergunta é: o que ela tem de errado?
+#### C1. Pedi 5, instalou quantos?
 
-#### C1. Um segredo na pasta do projeto
-**O que estamos fazendo:** criando um arquivo `.env` com uma senha de teste, como os projetos reais costumam ter.
-
-**Por quê.** Em projetos de verdade, é comum ter na pasta um arquivo `.env` com senhas e chaves: acesso ao banco de dados, a um storage na nuvem, a uma API paga. Esse arquivo **não vai para o GitHub** (o `.gitignore` do projeto já cuida disso), mas fica na pasta, na máquina de quem desenvolve. Vamos criar um, com um valor de mentira, para ver o que cada receita faz com ele.
-
+**1. Relembrar o pedido.** O `requirements.txt` é a lista do que **nós pedimos**:
 ```bash
-echo "API_KEY=segredo-de-teste-123" > .env
+cat requirements.txt
 ```
-> Windows (PowerShell): `Set-Content .env "API_KEY=segredo-de-teste-123"`
+As linhas que começam com `#` são comentários. Depois delas, **5 pacotes**, cada um com versão fixa (`==`):
+```
+fastapi==0.115.6
+uvicorn==0.34.0
+pandas==2.2.3
+scikit-learn==1.6.1
+joblib==1.4.2
+```
 
-#### C2. A receita insegura
-**O que estamos fazendo:** lendo o `Dockerfile.inseguro` e construindo a imagem dele.
+**2. Ver o que foi instalado.** Perguntar dentro do container:
+```bash
+docker exec churn pip freeze
+```
+- `docker exec` → roda um comando **dentro de um container que já está rodando**
+- `churn` → em qual container (o nome que demos com `--name`)
+- `pip freeze` → lista todos os pacotes instalados, com a versão
 
-Abrir o `Dockerfile.inseguro` no editor:
+**Resultado:** **21 pacotes**. Pedimos 5, vieram 21.
+
+**3. De onde vieram os outros 16.** Cada pacote que pedimos precisa de outros para funcionar, e o pip instala esses também, sem perguntar. São as **dependências transitivas**, as dependências das dependências:
+
+| Pedimos | Ele trouxe junto |
+|---|---|
+| `fastapi` | `pydantic`, `starlette`, `typing-extensions` |
+| ↳ `pydantic` | `annotated-types`, `pydantic-core`, `typing-inspection` |
+| ↳ `starlette` | `anyio`, que trouxe o `idna` |
+| `uvicorn` | `click`, `h11` |
+| `pandas` | `numpy`, `python-dateutil`, `pytz`, `tzdata` |
+| `scikit-learn` | `numpy`, `scipy`, `threadpoolctl` (e o `joblib`, que já tínhamos pedido) |
+| `joblib` | nenhum |
+
+> Para ver isso de qualquer pacote: `docker exec churn pip show pandas` (a linha `Requires` lista do que ele depende).
+
+**4. Por que isso importa.** As 5 diretas estão travadas no `requirements.txt`. As 16 transitivas **não estão escritas em lugar nenhum**: o pip instalou a versão mais nova que existia no dia do build. Se construirmos a mesma imagem daqui a três meses, o `requirements.txt` vai ser o mesmo, mas essas 16 podem vir em outras versões. E uma delas já está dando sinal, como vamos ver na C2.
+
+#### C2. Um sinal do problema
+
+**Por que rodar isso.** Na C1 vimos que 16 pacotes vieram sem versão fixa. Isso parece um detalhe, até que um deles cause problema. A C2 mostra que **já está causando**, no nosso projeto, hoje.
+
+O sinal apareceu no build da B3, mas no meio de uma saída longa, e passou despercebido. Para vê-lo isolado, rodamos só o treino de novo, num container descartável da nossa imagem:
+```bash
+docker run --rm churn-api:1.0 python treinar.py
+```
+- `docker run --rm` → cria um container, roda e apaga em seguida (como na A2)
+- `churn-api:1.0` → a nossa imagem
+- `python treinar.py` → em vez da API (o `CMD`), roda o script de treino
+
+Isso não muda a imagem: o modelo treinado aqui fica no container descartável e some com ele.
+
+**O que aparece:**
+```
+.../sklearn/linear_model/_logistic.py:451: OptimizeWarning: Unknown solver options: iprint
+Modelo salvo em model/modelo.joblib | AUC no teste: 0.833
+```
+
+**Como ler esse aviso:**
+1. O caminho mostra que ele nasce no **scikit-learn** (`sklearn/linear_model/_logistic.py`), no código da regressão logística.
+2. Para treinar, o scikit-learn chama uma função do **scipy** e passa uma opção chamada `iprint`.
+3. O scipy responde que **não conhece** essa opção: `Unknown solver options`.
+
+Por quê? O scikit-learn está na **1.6.1**, travado no `requirements.txt`. O scipy, que **nem pedimos**, veio na versão mais nova do dia do build: a **1.18.1**. Essa versão é bem mais nova do que a que o scikit-learn 1.6.1 conhecia, e não aceita mais essa opção.
+
+> Para conferir a versão do scipy na imagem: `docker run --rm churn-api:1.0 pip show scipy`
+
+**Por que isso importa.** Hoje é só um aviso, e a AUC continua 0,833. Mas é assim que começa o problema da abertura: nada mudou no nosso código, e mesmo assim o comportamento mudou, porque uma dependência que não controlamos mudou de versão. No próximo build, a mudança pode ser maior, e o aviso pode virar erro. A C3 resolve isso.
+
+#### C3. A solução: o lock
+
+Abra o `requirements.lock`: são os 21 pacotes, **todos com versão exata**. Ele foi gerado a partir da imagem que funcionou, com `pip freeze`, e as versões do `scipy` e do `numpy` foram ajustadas para a mesma época do scikit-learn 1.6.1.
+
+No `Dockerfile`, troque `requirements.txt` por `requirements.lock` nas duas linhas:
 ```dockerfile
-FROM python:3.12
-WORKDIR /app
-COPY . .
-RUN pip install fastapi uvicorn pandas scikit-learn joblib
-RUN python treinar.py
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+COPY requirements.lock .
+RUN pip install --no-cache-dir -r requirements.lock
 ```
-Parece mais simples que o nosso, e funciona. Comparando linha a linha com o `Dockerfile` da B2:
-
-| Na receita insegura | Na nossa receita | O que vamos ver |
-|---|---|---|
-| `FROM python:3.12` (completa) | `FROM python:3.12-slim` | C3: tamanho |
-| Nenhum `USER` | `USER appuser` | C4: quem roda o container |
-| `COPY . .` (a pasta inteira) | um `COPY` para cada arquivo necessário | C5: o que entra na imagem |
-| `COPY . .` **antes** do `pip install` | código copiado por último | C6: cache |
-| `pip install` sem versões | `requirements.txt` com versões fixas (`==`) | cada build pode trazer versões diferentes |
-
-Construir:
+E construa a versão 1.1:
 ```bash
-docker build -f Dockerfile.inseguro -t churn-api:inseguro .
+docker build -t churn-api:1.1 .
 ```
-- `-f Dockerfile.inseguro` → usa este arquivo como receita, em vez do `Dockerfile` padrão
-- `-t churn-api:inseguro` → mesmo nome, outra tag
+**O que acontece:** o `FROM` e o `WORKDIR` aparecem como `CACHED` (reaproveitados). Do `pip install` para baixo, tudo é refeito, porque a camada dos pacotes mudou e as seguintes dependem dela. O `OptimizeWarning` some e a AUC continua 0,833.
 
-**Resultado:** na primeira vez, leva alguns minutos, porque o Docker baixa a imagem base `python:3.12` completa, que é grande. O build termina sem erro: a imagem insegura **funciona**. O problema não aparece no build.
+> **requirements = o que pedimos · lock = o que foi instalado, com versão exata**
 
-#### C3. Tamanho
-**O que estamos fazendo:** comparando o tamanho das duas imagens.
-```bash
-docker images churn-api
-```
-**Resultado:** `1.0`: **733 MB** · `inseguro`: **2,31 GB**. Três vezes maior.
-
-**Por quê.** A `python:3.12` completa traz compiladores, bibliotecas de desenvolvimento e ferramentas que a API nunca usa. A `slim` traz só o necessário para rodar Python.
-
-**Por que isso importa:** cada vez que a imagem vai para um servidor, ela é baixada inteira. Imagem maior = deploy mais lento, mais custo de armazenamento e **mais pacotes do sistema que podem ter falhas de segurança** (vamos contar na C7).
-
-👀 **No Desktop:** aba **Images**, as duas lado a lado. Clicar em `churn-api:1.0`: a lista de camadas mostra cada linha do Dockerfile com seu tamanho. A mais pesada, depois da base, é a do `pip install`.
-
-#### C4. Quem roda o container
-**O que estamos fazendo:** perguntando para cada imagem com qual usuário ela roda.
-```bash
-docker run --rm churn-api:1.0 whoami
-docker run --rm churn-api:inseguro whoami
-```
-- `whoami` → um comando do Linux que responde "quem sou eu"
-
-**Resultado:** `1.0` → `appuser` · `inseguro` → `root`.
-
-**Por que isso importa.** `root` é o administrador do Linux: pode tudo. Se alguém explorar uma falha da API, ganha esse poder dentro do container, e fica mais perto de alcançar a máquina onde ele roda. Na nossa receita, as linhas `RUN useradd --create-home appuser` e `USER appuser` (B2) fazem a API rodar com um usuário comum, que não pode mexer no sistema.
-
-#### C5. O que foi junto para dentro da imagem
-**O que estamos fazendo:** listando os arquivos que cada receita colocou em `/app`.
-```bash
-docker run --rm churn-api:1.0 ls -a
-docker run --rm churn-api:inseguro ls -a
-```
-- `ls -a` → lista os arquivos da pasta, inclusive os ocultos (os que começam com `.`)
-
-**Resultado:**
-- `1.0`: `app.py`, `data`, `model`, `requirements.txt`, `treinar.py`. Só o que a API precisa.
-- `inseguro`: tudo isso **e mais** `.env`, `.gitignore`, `.dockerignore`, `README.md`.
-
-O `.env` está lá. Vamos ler:
-```bash
-docker run --rm churn-api:inseguro cat .env
-```
-**Resultado:** `API_KEY=segredo-de-teste-123`
-
-**Por que isso importa.** A senha agora faz parte da imagem. Qualquer pessoa que baixar essa imagem de um registry consegue ler, do mesmo jeito que acabamos de fazer. E apagar o arquivo numa linha seguinte do Dockerfile não resolve: ele continua guardado na camada do `COPY . .`.
-
-**Como a nossa receita evita isso:** cada `COPY` lista exatamente o que entra. O `.env` nunca é copiado. A segunda proteção é o `.dockerignore`: em projetos reais, coloque o `.env` nele também. Aqui deixamos de fora de propósito, só para esta demonstração.
-
-
-#### C6. Mudar o código: cache
-**O que estamos fazendo:** mudando **só o código** e reconstruindo as duas imagens, para ver o efeito da ordem das instruções.
+#### C4. Por que a ordem das camadas importa
 
 **O que mudamos.** Uma única linha do `app.py`, a linha 10:
 ```python
 VERSAO_API = "1.0"     # antes
 VERSAO_API = "1.1"     # depois
 ```
-O `VERSAO_API` é o número de versão que a própria API informa: aparece no topo da página `/docs` e na resposta do `/health`. Não mexemos em pacotes, nos dados nem no modelo. **Só no código**, que é o que mais muda no dia a dia.
+O `VERSAO_API` é o número de versão que a própria API informa: aparece no topo da página `/docs`, ao lado do nome `Churn API`, e na resposta do `/health` (`"versao_api": "1.0"`). Não mexemos em pacotes, nos dados nem no modelo. **Só no código.**
+
+**Por que essa mudança.** Mudar o código é o que mais se faz no dia a dia. Escolhemos uma mudança bem pequena e fácil de conferir, para ver o que o Docker faz quando **só o código** muda.
+
+**Onde estamos.** Na C3, construímos a `churn-api:1.1` com o lock. Agora vamos construir de novo, com o mesmo nome `1.1`, só que com o `app.py` alterado.
 
 **1. Mudar e salvar.** No `app.py`, linha 10, trocar `"1.0"` por `"1.1"` e **salvar o arquivo**. Conferir:
 ```bash
 grep VERSAO_API app.py        # tem que mostrar "1.1" (no Windows: Select-String VERSAO_API app.py)
 ```
 
-**2. Construir as duas de novo.**
+**2. Construir de novo.**
 ```bash
 docker build -t churn-api:1.1 .
-docker build -f Dockerfile.inseguro -t churn-api:inseguro .
 ```
 
-**Resultado:**
+**O que acontece:** o build leva **menos de 1 segundo**:
 
-| Imagem | Tempo | O que foi refeito |
+| Passo | Resultado | Por quê |
 |---|---|---|
-| `1.1` (nossa) | **menos de 1 s** | só o `[9/9] COPY app.py`; todo o resto `CACHED` |
-| `inseguro` | **cerca de 20 s** | o `COPY . .` e **tudo depois dele**: reinstalou todos os pacotes e treinou de novo |
+| `[1/8]` a `[7/8]`: base, pasta, pacotes, dados, treino | `CACHED` | nada disso mudou desde a C3 |
+| `[8/8] COPY app.py` | refeito | o `app.py` mudou |
 
-**Por quê.** A cada build, o Docker confere as instruções de cima para baixo. Na primeira que mudou, ele refaz aquela camada e todas as que vêm depois. Na nossa receita, o `COPY app.py` é a **última** camada, então só ela é refeita. Na insegura, o `COPY . .` vem **antes** do `pip install`: qualquer mudança em qualquer arquivo da pasta reinstala todos os pacotes. Hoje são 20 s; num projeto maior, são minutos a cada mudança de uma linha.
+**Por quê.** A cada build, o Docker confere as instruções de cima para baixo. Enquanto nada muda, ele reaproveita a camada pronta. Na primeira instrução que mudou, ele refaz aquela camada e todas as que vêm depois. Como o `COPY app.py` é a **última** linha do Dockerfile, só ela é refeita.
+
+Compare com a C3: lá mudamos os **pacotes** (o lock), que ficam no passo 3. Por isso o `pip install`, o treino e tudo depois foram refeitos, e o build levou cerca de 20 segundos. É por isso que o código vem **por último** no Dockerfile. Se o `COPY` do código viesse antes do `pip install`, como no `Dockerfile.inseguro`, cada mudança de código reinstalaria todos os pacotes.
 
 > O `COPY app.py` também veio `CACHED`? O Docker não viu mudança no `app.py`: confira se o arquivo foi salvo, com o `grep` acima.
 
@@ -491,38 +485,28 @@ docker run -d -p 8000:8000 --name churn churn-api:1.1
 - `docker rm -f churn` → apaga o container antigo (o `-f` força, mesmo com ele rodando)
 - `docker run ...` → sobe um container novo, agora da `churn-api:1.1`
 
-No navegador, recarregar o `/docs`: o topo mostra a versão `1.1`, e o `/health` responde `"versao_api": "1.1"`.
+No navegador, recarregar o `/docs`: o topo mostra a versão `1.1`. E o `/health` responde `"versao_api": "1.1"`, com o `scikit_learn` ainda na `1.6.1`: o código mudou, os pacotes não.
 
+---
 
-#### C7. Vulnerabilidades, Docker Scout
-**O que estamos fazendo:** contando as falhas de segurança conhecidas (CVEs) nos pacotes de cada imagem.
+### Parte D: tamanho, camadas e segurança
 
-👀 **No Desktop:** aba **Images** → clicar na imagem → seção de **vulnerabilidades** (Docker Scout). Ela lista os pacotes com falhas conhecidas, do sistema (Debian) e do Python, separados por gravidade. Pelo terminal, o mesmo resumo:
+#### D1. Tamanho
+
+Quer comparar com a receita ruim? O `Dockerfile.inseguro` usa a imagem `python:3.12` completa, copia o código antes de instalar os pacotes e não fixa nenhuma versão:
 ```bash
-docker scout quickview churn-api:1.0
-docker scout quickview churn-api:inseguro
+docker build -f Dockerfile.inseguro -t churn-api:inseguro .
+docker images churn-api
 ```
+A primeira vez demora alguns minutos. Resultado: a `1.0` fica com cerca de **730 MB** e a insegura com cerca de **2,3 GB**, três vezes maior, só pela imagem base.
 
-**Resultado (medido em 08/12/2026):**
+**Por que importa:** imagem maior significa build e deploy mais lentos, mais espaço ocupado e mais programas do sistema que podem ter falhas de segurança.
 
-| Imagem | Alta | Média | Baixa |
-|---|---|---|---|
-| `1.0` | 6 | 10 | 40 |
-| `inseguro` | 12 | 66 | 239 |
+#### D2. Camadas e vulnerabilidades
 
-**Por quê.** Quase tudo vem da imagem base: a completa tem muito mais pacotes do sistema, e cada pacote a mais é uma chance a mais de falha. A `slim` não zera as vulnerabilidades, mas reduz muito.
-
-> Os números mudam com o tempo: novas falhas são descobertas e novas versões das imagens base são publicadas. Pode pedir login no Docker Hub (a conta é gratuita).
-
-#### Resumo da Parte C
-
-| Boa prática | Na nossa receita |
-|---|---|
-| Imagem base enxuta, com versão fixa | `FROM python:3.12-slim` |
-| Não rodar como root | `RUN useradd` + `USER appuser` |
-| Copiar só o necessário | um `COPY` por arquivo, e `.dockerignore` |
-| Ordem: do que muda menos para o que muda mais | código por último |
-| Versões fixas | `requirements.txt` com `==` |
+👀 **No Desktop:** aba **Images** → `churn-api:1.1`:
+- **Camadas:** cada instrução do `Dockerfile` aparece com o seu tamanho. A do `pip install` é a mais pesada depois da base.
+- **Vulnerabilidades (Docker Scout):** lista os pacotes com falhas de segurança conhecidas, do sistema e do Python. Pode pedir login no Docker Hub.
 
 ---
 
@@ -539,11 +523,10 @@ docker scout quickview churn-api:inseguro
 
 ```bash
 docker rm -f churn
-docker rmi churn-api:1.0 churn-api:1.1 churn-api:inseguro python:3.12
+docker rmi churn-api:1.0 churn-api:1.1 churn-api:inseguro
 docker system df
-rm .env
 ```
-O `docker system df` mostra quanto espaço o Docker ainda ocupa. No Windows (PowerShell), o último comando é `Remove-Item .env`.
+O `docker system df` mostra quanto espaço o Docker ainda ocupa.
 
 ---
 
