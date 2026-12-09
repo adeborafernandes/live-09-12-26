@@ -165,17 +165,19 @@ O nosso, sem os comentários:
 ```dockerfile
 FROM python:3.12-slim
 WORKDIR /app
+RUN useradd --create-home appuser
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY data/ data/
 COPY treinar.py .
 RUN python treinar.py
 COPY app.py .
+USER appuser
 EXPOSE 8000
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-**As 6 instruções, em uma linha cada:**
+**As 7 instruções, em uma linha cada:**
 
 | Instrução | Em uma frase |
 |---|---|
@@ -183,6 +185,7 @@ CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
 | `WORKDIR` | em qual pasta, dentro da imagem, trabalhar |
 | `COPY` | copiar arquivos da pasta do projeto para dentro da imagem |
 | `RUN` | executar um comando **durante o build**; o resultado fica gravado na imagem |
+| `USER` | com qual usuário o container roda |
 | `EXPOSE` | anotar em qual porta a aplicação escuta |
 | `CMD` | o comando que roda **toda vez que um container sobe** |
 
@@ -194,11 +197,14 @@ Todo Dockerfile começa com `FROM`: é a imagem de partida. Aqui, a `python:3.12
 **`WORKDIR /app`**
 Define a pasta de trabalho **dentro da imagem**. Se a pasta não existe, ela é criada. Daqui para baixo, tudo acontece em `/app`, e o `.` passa a significar `/app`. Não tem relação com as pastas da sua máquina.
 
+**`RUN useradd --create-home appuser`**
+O `RUN` executa um comando dentro da imagem, **durante o build**, e o resultado fica gravado nela (vamos ver mais dele logo abaixo). Aqui, o comando `useradd` cria um usuário comum do Linux, chamado `appuser`, sem poderes de administrador. O `--create-home` cria a pasta pessoal dele. Ele só passa a ser usado no fim, no `USER`.
+
 **`COPY requirements.txt .`**
 O `COPY` copia da **pasta do projeto, na sua máquina**, para **dentro da imagem**. O formato é `COPY origem destino`. Aqui, a origem é o `requirements.txt` do projeto e o destino é `.`, a pasta de trabalho. O arquivo vai parar em `/app/requirements.txt`.
 
 **`RUN pip install --no-cache-dir -r requirements.txt`**
-O `RUN` executa um comando dentro da imagem, **durante o build**, e o resultado fica gravado nela. Aqui o comando é o pip:
+Outro `RUN`, agora com o pip:
 - `pip install -r requirements.txt` → instala todos os pacotes da lista (o `-r` quer dizer "leia de um arquivo")
 - `--no-cache-dir` → não guarda uma cópia dos arquivos baixados, o que deixa a imagem menor
 
@@ -212,6 +218,9 @@ Outro `RUN`: treina o modelo **durante o build**. O arquivo `model/modelo.joblib
 
 **`COPY app.py .`**
 Copia o código da API para `/app/`.
+
+**`USER appuser`**
+Daqui para baixo, tudo roda com o usuário `appuser`, inclusive a API. Sem esta linha, o container rodaria como `root`, o administrador do Linux, que pode tudo. Ele vem depois do treino porque o treino precisa gravar o modelo em `/app`, e essa pasta pertence ao root. Rodar sem privilégios é uma das recomendações da documentação oficial do Docker (veja a D4).
 
 **`EXPOSE 8000`**
 Anota que a API escuta na porta 8000. É uma documentação: **não abre a porta sozinho**. Quem liga a porta da sua máquina à do container é o `-p 8000:8000` do `docker run`, na B4.
@@ -229,7 +238,7 @@ O comando que roda **quando um container sobe** a partir da imagem. Ele não rod
 
 | Ordem | O que é | Muda com que frequência |
 |---|---|---|
-| 1 | imagem base e pasta de trabalho | quase nunca |
+| 1 | imagem base, pasta de trabalho e usuário | quase nunca |
 | 2 | pacotes (`requirements.txt` + `pip install`) | às vezes |
 | 3 | dados e treino | às vezes |
 | 4 | código da API (`app.py`) | o tempo todo |
@@ -247,7 +256,7 @@ docker build --progress=plain -t churn-api:1.0 .
 - `.` no fim → "use esta pasta" (onde está o `Dockerfile`)
 - `--progress=plain` → mostra a saída completa de cada passo. Sem ele, o Docker resume a saída e esconde o que cada passo imprimiu
 
-**O que acontece:** o Docker executa o `Dockerfile` de cima para baixo. Cada passo `[k/8]` da saída é uma instrução, e cada instrução vira uma **camada** da imagem. No passo `[7/8] RUN python treinar.py` aparece `AUC no teste: 0.833`: é o modelo sendo treinado **dentro** do build. A saída é longa; role até esse passo.
+**O que acontece:** o Docker executa o `Dockerfile` de cima para baixo. Cada passo `[k/9]` da saída é uma instrução, e cada instrução vira uma **camada** da imagem. No passo `[8/9] RUN python treinar.py` aparece `AUC no teste: 0.833`: é o modelo sendo treinado **dentro** do build. A saída é longa; role até esse passo.
 
 > Rodou o build uma segunda vez e o `AUC` não apareceu? Os passos vieram como `CACHED`: o Docker reaproveitou o que já tinha feito e não treinou de novo. Para ver o treino outra vez: `docker build --no-cache --progress=plain -t churn-api:1.0 .`
 
@@ -337,14 +346,13 @@ Clientes para testar:
    - A `python3.12` tem centenas de arquivos: é a biblioteca padrão do Python, que já vem na imagem base. Estão em ordem alfabética, e a `site-packages` fica **perto do fim** da lista: é preciso rolar bastante.
    - Caminho mais rápido: na aba **Exec**, rodar `ls /usr/local/lib/python3.12/site-packages`.
 
-> A etiqueta **MODIFIED** marca as pastas que mudaram depois que o container subiu, em relação à imagem. Aqui, o que mudou são arquivos de cache (`__pycache__`) que o Python cria ao rodar a API. Não é preciso se preocupar com ela. Para ver a lista exata pelo terminal: `docker diff churn`.
-
 **Na aba Exec**, o mesmo pelo terminal:
 ```bash
 ls
 ls model
+whoami
 ```
-O primeiro lista os arquivos de `/app`; o segundo mostra o `modelo.joblib`.
+O primeiro lista os arquivos de `/app`; o segundo mostra o `modelo.joblib`; o terceiro responde `appuser`, o usuário do `USER` (B2).
 
 ---
 
@@ -395,17 +403,11 @@ docker exec churn pip freeze
 
 #### C2. Um sinal do problema
 
-**Por que rodar isso.** Na C1 vimos que 16 pacotes vieram sem versão fixa. Isso parece um detalhe, até que um deles cause problema. A C2 mostra que **já está causando**, no nosso projeto, hoje.
+**Por que olhar isso.** Na C1 vimos que 16 pacotes vieram sem versão fixa. Isso parece um detalhe, até que um deles cause problema. A C2 mostra que **já está causando**, no nosso projeto, hoje.
 
-O sinal apareceu no build da B3, mas no meio de uma saída longa, e passou despercebido. Para vê-lo isolado, rodamos só o treino de novo, num container descartável da nossa imagem:
-```bash
-docker run --rm churn-api:1.0 python treinar.py
-```
-- `docker run --rm` → cria um container, roda e apaga em seguida (como na A2)
-- `churn-api:1.0` → a nossa imagem
-- `python treinar.py` → em vez da API (o `CMD`), roda o script de treino
+O sinal apareceu no build da B3, no passo `[8/9] RUN python treinar.py`, mas no meio de uma saída longa, e passou despercebido. Volte na saída da B3 (role o terminal para cima) e procure, logo acima do `AUC`, a linha do `OptimizeWarning`.
 
-Isso não muda a imagem: o modelo treinado aqui fica no container descartável e some com ele.
+> Não achou? A saída some se o terminal foi limpo. Para ver de novo: `docker build --no-cache --progress=plain -t churn-api:1.0 .` (cerca de 25 s). O `--no-cache` obriga o Docker a refazer todos os passos, inclusive o treino.
 
 **O que aparece:**
 ```
@@ -437,7 +439,7 @@ E construa a versão 1.1:
 ```bash
 docker build -t churn-api:1.1 .
 ```
-**O que acontece:** o `FROM` e o `WORKDIR` aparecem como `CACHED` (reaproveitados). Do `pip install` para baixo, tudo é refeito, porque a camada dos pacotes mudou e as seguintes dependem dela. O `OptimizeWarning` some e a AUC continua 0,833.
+**O que acontece:** o `FROM`, o `WORKDIR` e o `useradd` aparecem como `CACHED` (reaproveitados). Do `pip install` para baixo, tudo é refeito, porque a camada dos pacotes mudou e as seguintes dependem dela. O `OptimizeWarning` some e a AUC continua 0,833.
 
 > **requirements = o que pedimos · lock = o que foi instalado, com versão exata**
 
@@ -468,12 +470,12 @@ docker build -t churn-api:1.1 .
 
 | Passo | Resultado | Por quê |
 |---|---|---|
-| `[1/8]` a `[7/8]`: base, pasta, pacotes, dados, treino | `CACHED` | nada disso mudou desde a C3 |
-| `[8/8] COPY app.py` | refeito | o `app.py` mudou |
+| `[1/9]` a `[8/9]`: base, pasta, usuário, pacotes, dados, treino | `CACHED` | nada disso mudou desde a C3 |
+| `[9/9] COPY app.py` | refeito | o `app.py` mudou |
 
 **Por quê.** A cada build, o Docker confere as instruções de cima para baixo. Enquanto nada muda, ele reaproveita a camada pronta. Na primeira instrução que mudou, ele refaz aquela camada e todas as que vêm depois. Como o `COPY app.py` é a **última** linha do Dockerfile, só ela é refeita.
 
-Compare com a C3: lá mudamos os **pacotes** (o lock), que ficam no passo 3. Por isso o `pip install`, o treino e tudo depois foram refeitos, e o build levou cerca de 20 segundos. É por isso que o código vem **por último** no Dockerfile. Se o `COPY` do código viesse antes do `pip install`, como no `Dockerfile.inseguro`, cada mudança de código reinstalaria todos os pacotes.
+Compare com a C3: lá mudamos os **pacotes** (o lock), que ficam no passo 4. Por isso o `pip install`, o treino e tudo depois foram refeitos, e o build levou cerca de 20 segundos. É por isso que o código vem **por último** no Dockerfile. Se o `COPY` do código viesse antes do `pip install`, como no `Dockerfile.inseguro`, cada mudança de código reinstalaria todos os pacotes.
 
 > O `COPY app.py` também veio `CACHED`? O Docker não viu mudança no `app.py`: confira se o arquivo foi salvo, com o `grep` acima.
 
@@ -489,16 +491,20 @@ No navegador, recarregar o `/docs`: o topo mostra a versão `1.1`. E o `/health`
 
 ---
 
-### Parte D: tamanho, camadas e segurança
+### Parte D: boas práticas, tamanho e segurança
+
+O foco da aula foi o gerenciamento de pacotes. Para fechar, uma comparação de tamanho e a ligação do nosso `Dockerfile` com as [boas práticas oficiais do Docker](https://docs.docker.com/build/building/best-practices/).
 
 #### D1. Tamanho
 
-Quer comparar com a receita ruim? O `Dockerfile.inseguro` usa a imagem `python:3.12` completa, copia o código antes de instalar os pacotes e não fixa nenhuma versão:
+O `Dockerfile.inseguro` é uma receita que **não** deve ser usada como modelo: parte da imagem `python:3.12` completa, copia a pasta inteira antes de instalar os pacotes e não fixa nenhuma versão. Vamos só comparar o tamanho:
 ```bash
 docker build -f Dockerfile.inseguro -t churn-api:inseguro .
 docker images churn-api
 ```
-A primeira vez demora alguns minutos. Resultado: a `1.0` fica com cerca de **730 MB** e a insegura com cerca de **2,3 GB**, três vezes maior, só pela imagem base.
+- `-f Dockerfile.inseguro` → usa este arquivo como receita, em vez do `Dockerfile` padrão
+
+A primeira vez demora alguns minutos, porque o Docker baixa a `python:3.12` completa. Resultado: a `1.0` fica com cerca de **730 MB** e a insegura com cerca de **2,3 GB**, três vezes maior, só pela imagem base.
 
 **Por que importa:** imagem maior significa build e deploy mais lentos, mais espaço ocupado e mais programas do sistema que podem ter falhas de segurança.
 
@@ -507,6 +513,24 @@ A primeira vez demora alguns minutos. Resultado: a `1.0` fica com cerca de **730
 👀 **No Desktop:** aba **Images** → `churn-api:1.1`:
 - **Camadas:** cada instrução do `Dockerfile` aparece com o seu tamanho. A do `pip install` é a mais pesada depois da base.
 - **Vulnerabilidades (Docker Scout):** lista os pacotes com falhas de segurança conhecidas, do sistema e do Python. Pode pedir login no Docker Hub.
+
+Pelo terminal, o mesmo resumo: `docker scout quickview churn-api:1.0` e `docker scout quickview churn-api:inseguro`. Em 08/12, a `1.0` tinha 6 falhas altas, 10 médias e 40 baixas, a `1.1` (com lock) 8, 14 e 42, e a insegura 12, 66 e 239. Os números mudam com o tempo.
+
+#### D3. O nosso Dockerfile e as boas práticas oficiais
+
+| Recomendação oficial | No nosso projeto |
+|---|---|
+| Escolher uma imagem base oficial e pequena | `FROM python:3.12-slim` |
+| Fixar a versão da imagem base | `3.12-slim`, nunca `latest` |
+| Aproveitar o cache de build | pacotes antes do código (C4) |
+| Excluir arquivos com `.dockerignore` | `.git`, `.venv`, `model/` ficam de fora |
+| Não instalar pacotes desnecessários | `--no-cache-dir` e base slim |
+| Rodar sem privilégios (`USER`) | `useradd` + `USER appuser` |
+| Containers efêmeros | `--rm` e `docker rm -f`: apagar e subir de novo |
+| Um assunto por container | só a API aqui; um banco de dados ficaria noutro container |
+| `CMD` na forma de lista, `WORKDIR` absoluto | `CMD ["uvicorn", ...]` e `WORKDIR /app` |
+
+**Para ir além (a mesma página):** multi-stage build (um estágio treina, outro só serve o modelo), fixar a imagem base por *digest*, `docker build --pull` para pegar a base atualizada, `RUN --mount=type=bind` para o `requirements.txt` não ficar guardado na imagem, e construir e testar a imagem em CI.
 
 ---
 
